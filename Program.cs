@@ -45,7 +45,30 @@ internal static class Program
                             "description": "The search query"
                         }
                     },
-                    "required": ["query"]
+                    "required": [ "query" ]
+                }
+                """u8.ToArray()));
+
+    private static readonly ChatTool webFetchTool =
+        ChatTool.CreateFunctionTool(
+            functionName: "web_fetch",
+            functionDescription:
+                "Retrieve the content from a given URL as raw HTML or as text only (without links! Internally uses Mozilla's Readability.js). Use this tool when current information from a specific website is needed.",
+            functionParameters: BinaryData.FromBytes(
+                """
+                {
+                    "type": "object",
+                    "properties": {
+                        "url": {
+                            "type": "string",
+                            "description": "The URL of the website"
+                        },
+                        "rawHtml": {
+                            "type": "boolean",
+                            "description": "Set to true, if the raw HTMl (without scripts) is requested. Set to false to get text only."
+                        }
+                    },
+                    "required": [ "url", "rawHtml" ]
                 }
                 """u8.ToArray()));
 
@@ -61,7 +84,10 @@ internal static class Program
 
         ChatCompletionOptions options = new()
         {
-            Tools = { webSearchTool }
+            Tools = { 
+                webSearchTool,
+                webFetchTool
+            }
         };
 
         List<ChatMessage> msgs = new();
@@ -185,6 +211,31 @@ internal static class Program
                                 msgs.Add(new ToolChatMessage(
                                     toolCall.Id,
                                     result ?? "Search returned no results."));
+
+                                break;
+                            }
+
+                            case "web_fetch":
+                            {
+                                using JsonDocument args =
+                                    JsonDocument.Parse(toolCall.FunctionArguments);
+
+                                string url = args.RootElement
+                                    .GetProperty("url")
+                                    .GetString()!;
+                                bool rawHtml = args.RootElement
+                                    .GetProperty("rawHtml")
+                                    .GetBoolean();
+
+                                Log.Line($"web_fetch: \"{url}\", raw HTML: {(rawHtml ? "Yes" : "No")}..");
+
+                                string? result = rawHtml
+                                    ? Http2Article.GetHtml(url)
+                                    : Http2Article.Get(url);
+
+                                msgs.Add(new ToolChatMessage(
+                                    toolCall.Id,
+                                    result ?? "Fetch returned no results."));
 
                                 break;
                             }

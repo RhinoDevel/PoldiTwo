@@ -57,18 +57,9 @@ namespace PoldiTwo
         private static readonly string _readabilityJs = File.ReadAllText(
             _pathReadabilityJs);
 
-        /// <summary>
-        /// Loads HTML (assuming, it is HTML..) from given URL and tries to
-        /// extract the text-only content for the "main article" found in that
-        /// HTML.
-        /// </summary>
-        /// <remarks>
-        /// Does not support websites that lazy-load their content.
-        /// </remarks>
-        internal static string? Get(string url)
+        internal static string? GetHtml(string url)
         {
             string? html;
-            string article;
 
             Log.Line($"URL: \"{url}\"");
 
@@ -99,6 +90,32 @@ namespace PoldiTwo
                 }
 
                 html = "<!DOCTYPE html>" + doc.DocumentElement.OuterHtml;
+            }
+
+            return html;
+        }
+
+        /// <summary>
+        /// Loads HTML (assuming, it is HTML..) from given URL and tries to
+        /// extract the text-only content for the "main article" found in that
+        /// HTML.
+        /// </summary>
+        /// <remarks>
+        /// Does not support websites that lazy-load their content.
+        /// </remarks>
+        internal static string? Get(string url)
+        {
+            string? html;
+            string article;
+
+            // *****************************************************************
+            // *** Load HTML w/o scripts from given URL:                     ***
+            // *****************************************************************
+
+            html = GetHtml(url);
+            if (html is null)
+            {
+                return null; // (called method logged)
             }
 
             // *****************************************************************
