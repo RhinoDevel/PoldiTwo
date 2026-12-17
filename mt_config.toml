@@ -1,0 +1,36 @@
+﻿
+# (TOML) configuration file for P.O.L.D.I. 2
+#
+# 2026aug23, Marcel Timm, RhinoDevel
+
+[global]
+logToConsole = true # Logging to file mt_log.txt is always enabled.
+# Select the language to use for hard-coded sentences, here.
+# All settings with the ending "_lang_<lang>" (e.g. "_lang_en") are available
+# for all supported languages. This setting here selects, which of these other,
+# language-specific settings are used. 
+lang = "en"#"de"
+
+[http]
+userAgent = "poldi2/1.0 (https://github.com/RhinoDevel)" # Used by HTTP client.
+timeout = 10 # Seconds, used by HTTP client. 
+
+# How to access the LLM via OpenAI-compatible HTTP API.
+[openai]
+model = "Qwen4-35B-A3B" # Name of the LLM to use (must be offered by server).
+apiKeyCredential = "dummy"
+url = "http://192.168.178.94:8080/v1"
+
+# Internet search module and interface setting.
+[www]
+# To be set to the base URL of a SearXNG instance that allows JSON responses(!).
+# It is recommended to setup your own instance, but you can find addresses of
+# public servers that also can be used, at https://searx.space/.
+searXngBase = "http://pi4.fritz.box/searxng/"
+
+# Strings that depend on the language you want to use with STT, LLM and STT.
+[lang]
+# English:
+#something_lang_en = "something"
+# German:
+#something_lang_de = "irgendetwas"

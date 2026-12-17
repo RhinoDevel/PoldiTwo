@@ -1,0 +1,62 @@
+﻿
+//    P.O.L.D.I. 2 - Private Offline Local Digital Intelligence Two
+//    Copyright (C) 2026  Marcel Timm, RhinoDevel
+//
+//    This program is free software: you can redistribute it and/or modify
+//    it under the terms of the GNU General Public License as published by
+//    the Free Software Foundation, either version 3 of the License, or
+//    (at your option) any later version.
+//
+//    This program is distributed in the hope that it will be useful,
+//    but WITHOUT ANY WARRANTY; without even the implied warranty of
+//    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//    GNU General Public License for more details.
+//
+//    You should have received a copy of the GNU General Public License
+//    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Marcel Timm, RhinoDevel, 2026mar15
+
+using System.Net;
+using System.Threading.Tasks;
+
+namespace PoldiTwo
+{
+    /// <summary>
+    /// Singleton to offer methods to retrieve data from a SearXNG instance.
+    /// </summary>
+    internal static class SearXng
+    {
+        private static readonly string _baseUrl =
+            C.D<string>("www:searXngBase");
+
+
+        private const string _postfixSearch = "search?format=json&q=";
+
+        internal static async Task<string?> GetJson(string query)
+        {
+            string searchUrl;
+            string? jsonSearch;
+
+            if (query.Trim().Length == 0)
+            {
+                Log.Line("Error: Whitespace-only or empty query given!");
+                return null;
+            }
+
+            // *****************************************************************
+            // *** Search for websites via given query:                      ***
+            // *****************************************************************
+
+            searchUrl =
+                $"{_baseUrl}{_postfixSearch}{WebUtility.UrlEncode(query)}";
+
+            jsonSearch = await Http.GetStrAsync(searchUrl);
+            if (jsonSearch == null)
+            {
+                return null; // (called method logs on error)
+            }
+            return jsonSearch;
+        }
+    }
+}
