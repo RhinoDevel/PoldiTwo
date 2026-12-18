@@ -30,7 +30,7 @@ namespace PoldiTwo;
 
 internal static class Program
 {
-    private static readonly ChatTool webSearchTool =
+    private static readonly ChatTool _webSearchTool =
         ChatTool.CreateFunctionTool(
             functionName: "web_search",
             functionDescription:
@@ -42,14 +42,14 @@ internal static class Program
                     "properties": {
                         "query": {
                             "type": "string",
-                            "description": "The search query"
+                            "description": "The search query."
                         }
                     },
                     "required": [ "query" ]
                 }
                 """u8.ToArray()));
 
-    private static readonly ChatTool webFetchTool =
+    private static readonly ChatTool _webFetchTool =
         ChatTool.CreateFunctionTool(
             functionName: "web_fetch",
             functionDescription:
@@ -61,7 +61,7 @@ internal static class Program
                     "properties": {
                         "url": {
                             "type": "string",
-                            "description": "The URL of the website"
+                            "description": "The URL of the website."
                         }
                     },
                     "required": [ "url" ]
@@ -101,8 +101,8 @@ internal static class Program
         ChatCompletionOptions options = new()
         {
             Tools = { 
-                webSearchTool,
-                webFetchTool
+                _webSearchTool,
+                _webFetchTool
             }
         };
 
@@ -110,34 +110,33 @@ internal static class Program
 
         Console.OutputEncoding = Encoding.UTF8;
 
-        while (true)
+        while(true) // Conversation loop.
         {
             string? userPrompt;
-            StringBuilder response;
-            bool requiresAction;
 
             ConsoleWriteLine("[USER]", ConsoleColor.White, ConsoleColor.Green);
             userPrompt = Console.ReadLine();
 
-            if (string.IsNullOrWhiteSpace(userPrompt))
+            if(userPrompt == null)
+            {
+                return 0;
+            }
+            if(userPrompt.Trim().Length == 0)
+            {
                 continue;
+            }
 
             msgs.Add(new UserChatMessage(userPrompt.Trim()));
 
-            do
+            ConsoleWriteLine(
+                "[ASSISTANT]", ConsoleColor.White, ConsoleColor.Blue);
+
+            while(true) // Response retrieval and tool use loop.
             {
-                requiresAction = false;
-                response = new();
-
-                // Collect streamed tool calls.
+                StringBuilder response = new();
                 Dictionary<int, (string Id, string Name, StringBuilder Args)>
-                    toolCalls = new();
-
-                CollectionResult<StreamingChatCompletionUpdate> complUpdates =
-                    client.CompleteChatStreaming(msgs, options);
-
-                ConsoleWriteLine(
-                    "[ASSISTANT]", ConsoleColor.White, ConsoleColor.Blue);
+                    toolCalls = new(); // To collect streamed tool calls.
+                var complUpdates = client.CompleteChatStreaming(msgs, options);
 
                 foreach (var complUpd in complUpdates)
                 {
@@ -151,119 +150,120 @@ internal static class Program
                     {
                         if (!toolCalls.TryGetValue(toolUpd.Index, out var call))
                         {
-                            call = ("", "", new StringBuilder());
+                            call = (
+                                string.Empty,
+                                string.Empty,
+                                new StringBuilder());
                             toolCalls[toolUpd.Index] = call;
                         }
 
                         if (toolUpd.ToolCallId != null)
                         {
-                            Log.Line($"Received tool call ID: {toolUpd.ToolCallId}");
+                            //Log.Line($"Received tool call ID: {toolUpd.ToolCallId}");
                             call.Id = toolUpd.ToolCallId;
                         }
 
                         if (toolUpd.FunctionName != null)
                         {
-                            Log.Line($"Received function name: {toolUpd.FunctionName}");
+                            //Log.Line($"Received function name: {toolUpd.FunctionName}");
                             call.Name = toolUpd.FunctionName;
                         }
 
                         if (toolUpd.FunctionArgumentsUpdate != null)
                         {
-                            call.Args.Append(
-                                Encoding.UTF8.GetString(
-                                    toolUpd.FunctionArgumentsUpdate.ToArray()));
+                            var args = Encoding.UTF8.GetString(
+                                    toolUpd.FunctionArgumentsUpdate.ToArray());
+
+                            //Log.Line($"Received arguments: \"{args}\"");
+                            call.Args.Append(args);
                         }
 
                         toolCalls[toolUpd.Index] = call;
                     }
                 }
 
-                Console.WriteLine();
-
                 if (toolCalls.Count == 0)
                 {
                     // Normal assistant response.
-
                     msgs.Add(new AssistantChatMessage(response.ToString()));
+                    break;
                 }
-                else
+
+                // Reconstruct assistant tool-call message.
+
+                List<ChatToolCall> calls = new();
+
+                foreach (var call in toolCalls.OrderBy(x => x.Key))
                 {
-                    // Reconstruct assistant tool-call message.
+                    Log.Line($"Tool call ID: \"{call.Value.Id}\", name: \"{call.Value.Name}\", arguments: \"{call.Value.Args}\"");
 
-                    List<ChatToolCall> calls = new();
-
-                    foreach (var call in toolCalls.OrderBy(x => x.Key))
-                    {
-                        
-                        Log.Line($"Tool call ID: \"{call.Value.Id}\"");
-                        Log.Line($"Tool call name: \"{call.Value.Name}\"");
-                        Log.Line($"Tool call arguments: \"{call.Value.Args}\"");
-
-                        calls.Add(ChatToolCall.CreateFunctionToolCall(
+                    calls.Add(
+                        ChatToolCall.CreateFunctionToolCall(
                             call.Value.Id,
                             call.Value.Name,
-                            BinaryData.FromString(call.Value.Args.ToString())));
-                    }
+                            BinaryData.FromString(
+                                call.Value.Args.ToString())));
+                }
 
-                    msgs.Add(new AssistantChatMessage(calls));
+                msgs.Add(new AssistantChatMessage(calls));
 
-                    // Execute requested tools.
-                    foreach (var toolCall in calls)
+                // Execute requested tools.
+                foreach (var toolCall in calls)
+                {
+                    switch (toolCall.FunctionName)
                     {
-                        switch (toolCall.FunctionName)
+                        case "web_search":
                         {
-                            case "web_search":
-                            {
-                                using JsonDocument args =
-                                    JsonDocument.Parse(toolCall.FunctionArguments);
+                            using JsonDocument args = JsonDocument.Parse(
+                                toolCall.FunctionArguments);
+                            string query = args.RootElement
+                                .GetProperty("query")
+                                .GetString()!;
 
-                                string query = args.RootElement
-                                    .GetProperty("query")
-                                    .GetString()!;
+                            //Log.Line($"web_search: \"{query}\"..");
 
-                                Log.Line($"web_search: \"{query}\"..");
+                            string? result = await SearXng.GetJson(query);
 
-                                string? result = await SearXng.GetJson(query);
-
-                                msgs.Add(new ToolChatMessage(
+                            msgs.Add(
+                                new ToolChatMessage(
                                     toolCall.Id,
-                                    result ?? "Search returned no results."));
+                                    result
+                                        ?? "Search returned no results."));
+                            break;
+                        }
 
-                                break;
-                            }
+                        case "web_fetch":
+                        {
+                            using JsonDocument args = JsonDocument.Parse(
+                                toolCall.FunctionArguments);
+                            string url = args.RootElement
+                                .GetProperty("url")
+                                .GetString()!;
 
-                            case "web_fetch":
-                            {
-                                using JsonDocument args =
-                                    JsonDocument.Parse(toolCall.FunctionArguments);
+                            //Log.Line($"web_fetch: \"{url}\"..");
 
-                                string url = args.RootElement
-                                    .GetProperty("url")
-                                    .GetString()!;
+                            string? result = Http2Article.Get(url);
 
-                                Log.Line($"web_fetch: \"{url}\"..");
-
-                                string? result = Http2Article.Get(url);
-
-                                msgs.Add(new ToolChatMessage(
+                            msgs.Add(
+                                new ToolChatMessage(
                                     toolCall.Id,
-                                    result ?? "Fetch returned no results."));
+                                    result
+                                        ?? "Fetch returned no results."));
+                            break;
+                        }
 
-                                break;
-                            }
-
-                            default:
-                            {
-                                throw new NotImplementedException(
-                                    $"Unknown tool: {toolCall.FunctionName}");
-                            }
+                        default:
+                        {
+                            throw new NotImplementedException(
+                                $"Unknown tool: {toolCall.FunctionName}");
                         }
                     }
-
-                    // Ask the LLM to continue with the tool results.
-                    requiresAction = true;
                 }
-            } while (requiresAction);
+
+                // Let the LLM continue with the tool results.
+            }
+
+            Console.WriteLine();
         }
     }
 }
