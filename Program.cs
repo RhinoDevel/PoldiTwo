@@ -108,13 +108,18 @@ internal static class Program
 
         List<ChatMessage> msgs = new();
 
+        long totalTokenCount = 0;
+
         Console.OutputEncoding = Encoding.UTF8;
 
         while(true) // Conversation loop.
         {
             string? userPrompt;
 
-            ConsoleWriteLine("[USER]", ConsoleColor.White, ConsoleColor.Green);
+            ConsoleWriteLine(
+                $"[USER] (token count: {totalTokenCount})",
+                ConsoleColor.White,
+                ConsoleColor.Green);
             userPrompt = Console.ReadLine();
 
             if(userPrompt == null)
@@ -140,6 +145,11 @@ internal static class Program
 
                 foreach (var complUpd in complUpdates)
                 {
+                    if(complUpd.Usage is not null)
+                    {
+                        totalTokenCount = complUpd.Usage.TotalTokenCount;
+                    }
+
                     foreach (var complUpdPart in complUpd.ContentUpdate)
                     {
                         Console.Write(complUpdPart.Text);
