@@ -188,6 +188,7 @@ internal static class Program
 
                         if (toolUpd.FunctionArgumentsUpdate != null)
                         {
+                            // TODO: Seems to be a bug, because each chunk is getting decoded separately!
                             var args = Encoding.UTF8.GetString(
                                     toolUpd.FunctionArgumentsUpdate.ToArray());
 
@@ -208,6 +209,7 @@ internal static class Program
 
                 if(!string.IsNullOrWhiteSpace(response.ToString()))
                 {
+                    // TODO: Response should be in the same msg. as the calls (see below)?!
                     msgs.Add(new AssistantChatMessage(response.ToString()));
                 }
 
