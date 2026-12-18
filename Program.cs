@@ -20,6 +20,7 @@
 using System;
 using System.ClientModel;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -90,6 +91,10 @@ internal static class Program
 
     internal static async Task<int> Main()
     {
+        string cutOffMarker = "<TOOL RESPONSE WAS CUT OFF HERE (TOO LONG)>";
+        int maxToolResultLen = C.D<int>("global:maxToolResultLen");
+        Debug.Assert(cutOffMarker.Length < maxToolResultLen);
+
         ChatClient client = new(
             C.D<string>("openai:model"),
             new ApiKeyCredential(C.D<string>("openai:apiKeyCredential")),
@@ -156,6 +161,8 @@ internal static class Program
                         response.Append(complUpdPart.Text);
                     }
 
+                    // TODO: Add reasoning to history?!
+
                     foreach (var toolUpd in complUpd.ToolCallUpdates)
                     {
                         if (!toolCalls.TryGetValue(toolUpd.Index, out var call))
@@ -199,6 +206,11 @@ internal static class Program
                     break;
                 }
 
+                if(!string.IsNullOrWhiteSpace(response.ToString()))
+                {
+                    msgs.Add(new AssistantChatMessage(response.ToString()));
+                }
+
                 // Reconstruct assistant tool-call message.
 
                 List<ChatToolCall> calls = new();
@@ -234,7 +246,14 @@ internal static class Program
 
                             string? result = await SearXng.GetJson(query);
 
-                            // TODO: Truncate result, if longer than ? characters!
+                            if(result != null
+                                && maxToolResultLen < result.Length)
+                            {
+                                result = result.Substring(
+                                    0, maxToolResultLen - cutOffMarker.Length);
+                                result += cutOffMarker;
+                                Debug.Assert(result.Length == maxToolResultLen);
+                            }
 
                             msgs.Add(
                                 new ToolChatMessage(
@@ -256,7 +275,14 @@ internal static class Program
 
                             string? result = Http2Article.Get(url);
 
-                            // TODO: Truncate result, if longer than ? characters!
+                            if(result != null
+                                && maxToolResultLen < result.Length)
+                            {
+                                result = result.Substring(
+                                    0, maxToolResultLen - cutOffMarker.Length);
+                                result += cutOffMarker;
+                                Debug.Assert(result.Length == maxToolResultLen);
+                            }
 
                             msgs.Add(
                                 new ToolChatMessage(

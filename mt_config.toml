@@ -10,6 +10,7 @@ logToConsole = true # Logging to file mt_log.txt is always enabled.
 # for all supported languages. This setting here selects, which of these other,
 # language-specific settings are used. 
 lang = "en"#"de"
+maxToolResultLen = 65536 # Max. nr. of characters(!) in tool results.
 
 [http]
 userAgent = "poldi2/1.0 (https://github.com/RhinoDevel)" # Used by HTTP client.
