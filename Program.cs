@@ -224,6 +224,8 @@ internal static class Program
 
                             string? result = await SearXng.GetJson(query);
 
+                            // TODO: Truncate result, if longer than ? characters!
+
                             msgs.Add(
                                 new ToolChatMessage(
                                     toolCall.Id,
@@ -243,6 +245,8 @@ internal static class Program
                             //Log.Line($"web_fetch: \"{url}\"..");
 
                             string? result = Http2Article.Get(url);
+
+                            // TODO: Truncate result, if longer than ? characters!
 
                             msgs.Add(
                                 new ToolChatMessage(
