@@ -98,7 +98,7 @@ namespace PoldiTwo
         /// <summary>
         /// Loads HTML (assuming, it is HTML..) from given URL and tries to
         /// extract the text-only content for the "main article" found in that
-        /// HTML.
+        /// HTML. Keeps links by converting them to Markdown format.
         /// </summary>
         /// <remarks>
         /// Does not support websites that lazy-load their content.
@@ -131,6 +131,21 @@ namespace PoldiTwo
     try
     {
         const res = new Readability(document, { serializer: el => el }).parse();
+
+        // Replace links with Markdown equivalents to keep them.
+        res.content.querySelectorAll('a').forEach(
+            link =>
+            {
+                const text = link.textContent.trim();
+
+                // Using absolute, not relative links.
+                const href = link.href/*link.getAttribute('href')*/;
+
+                if (0 < text.length && 0 < href.length)
+                {
+                    link.replaceWith(`[${text}](${href})`);
+                }
+            });
 
         o.text = res.content.innerText; // Throws an exception on error.
     }

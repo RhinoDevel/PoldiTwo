@@ -53,7 +53,7 @@ internal static class Program
         ChatTool.CreateFunctionTool(
             functionName: "web_fetch",
             functionDescription:
-                "Retrieve the content from a given URL as raw HTML or as text only (without links! Internally uses Mozilla's Readability.js). Use this tool when current information from a specific website is needed.",
+                "Retrieve the (main) content from a given URL as text only. Use this when current information from a specific website is needed.",
             functionParameters: BinaryData.FromBytes(
                 """
                 {
@@ -62,15 +62,31 @@ internal static class Program
                         "url": {
                             "type": "string",
                             "description": "The URL of the website"
-                        },
-                        "rawHtml": {
-                            "type": "boolean",
-                            "description": "Set to true, if the raw HTMl (without scripts) is requested. Set to false to get text only."
                         }
                     },
-                    "required": [ "url", "rawHtml" ]
+                    "required": [ "url" ]
                 }
                 """u8.ToArray()));
+
+    internal static void ConsoleWrite(
+        string text, ConsoleColor foregroundColor, ConsoleColor backgroundColor)
+    {
+        var fg = Console.ForegroundColor;
+        var bg = Console.BackgroundColor;
+
+        Console.ForegroundColor = foregroundColor;
+        Console.BackgroundColor = backgroundColor;
+        Console.Write(text);
+        Console.ForegroundColor = fg;
+        Console.BackgroundColor = bg;
+    }
+
+    internal static void ConsoleWriteLine(
+        string text, ConsoleColor foregroundColor, ConsoleColor backgroundColor)
+    {
+        ConsoleWrite(text, foregroundColor, backgroundColor);
+        Console.WriteLine();
+    }
 
     internal static async Task<int> Main()
     {
@@ -100,7 +116,7 @@ internal static class Program
             StringBuilder response;
             bool requiresAction;
 
-            Console.WriteLine("[USER]");
+            ConsoleWriteLine("[USER]", ConsoleColor.White, ConsoleColor.Green);
             userPrompt = Console.ReadLine();
 
             if (string.IsNullOrWhiteSpace(userPrompt))
@@ -120,7 +136,8 @@ internal static class Program
                 CollectionResult<StreamingChatCompletionUpdate> complUpdates =
                     client.CompleteChatStreaming(msgs, options);
 
-                Console.WriteLine("[ASSISTANT]");
+                ConsoleWriteLine(
+                    "[ASSISTANT]", ConsoleColor.White, ConsoleColor.Blue);
 
                 foreach (var complUpd in complUpdates)
                 {
@@ -223,15 +240,10 @@ internal static class Program
                                 string url = args.RootElement
                                     .GetProperty("url")
                                     .GetString()!;
-                                bool rawHtml = args.RootElement
-                                    .GetProperty("rawHtml")
-                                    .GetBoolean();
 
-                                Log.Line($"web_fetch: \"{url}\", raw HTML: {(rawHtml ? "Yes" : "No")}..");
+                                Log.Line($"web_fetch: \"{url}\"..");
 
-                                string? result = rawHtml
-                                    ? Http2Article.GetHtml(url)
-                                    : Http2Article.Get(url);
+                                string? result = Http2Article.Get(url);
 
                                 msgs.Add(new ToolChatMessage(
                                     toolCall.Id,
