@@ -113,7 +113,7 @@ internal static class Program
 
         List<ChatMessage> msgs = new();
 
-        long totalTokenCount = 0;
+        int totalTokenCount = 0;
 
         Console.OutputEncoding = Encoding.UTF8;
 
@@ -143,14 +143,23 @@ internal static class Program
 
             while(true) // Response retrieval and tool use loop.
             {
+                // Variables to hold retrieved data:
                 StringBuilder response = new();
                 Dictionary<int, (string Id, string Name, StringBuilder Args)>
                     toolCalls = new(); // To collect streamed tool calls.
-                var complUpdates = client.CompleteChatStreaming(msgs, options);
+                ChatFinishReason? finishReason = null;
 
-                foreach (var complUpd in complUpdates)
+                bool exitLoop;
+                
+                foreach ( // Get all data for current msg. history.
+                    var complUpd in client.CompleteChatStreaming(msgs, options))
                 {
-                    if(complUpd.Usage is not null)
+                    if(complUpd.FinishReason is not null)
+                    {
+                        finishReason = complUpd.FinishReason;
+                    }
+
+                    if(complUpd.Usage is not null) // Necessary?
                     {
                         totalTokenCount = complUpd.Usage.TotalTokenCount;
                     }
@@ -160,8 +169,6 @@ internal static class Program
                         Console.Write(complUpdPart.Text);
                         response.Append(complUpdPart.Text);
                     }
-
-                    // TODO: Add reasoning to history?!
 
                     foreach (var toolUpd in complUpd.ToolCallUpdates)
                     {
@@ -198,111 +205,154 @@ internal static class Program
 
                         toolCalls[toolUpd.Index] = call;
                     }
+
+                    // Not adding reasoning/thinking to chat history.
                 }
 
-                if (toolCalls.Count == 0)
+                switch(finishReason) // Handle retrieved data.
                 {
-                    // Normal assistant response.
-                    msgs.Add(new AssistantChatMessage(response.ToString()));
-                    break;
-                }
-
-                if(!string.IsNullOrWhiteSpace(response.ToString()))
-                {
-                    // TODO: Response should be in the same msg. as the calls (see below)?!
-                    msgs.Add(new AssistantChatMessage(response.ToString()));
-                }
-
-                // Reconstruct assistant tool-call message.
-
-                List<ChatToolCall> calls = new();
-
-                foreach (var call in toolCalls.OrderBy(x => x.Key))
-                {
-                    Log.Line($"Tool call ID: \"{call.Value.Id}\", name: \"{call.Value.Name}\", arguments: \"{call.Value.Args}\"");
-
-                    calls.Add(
-                        ChatToolCall.CreateFunctionToolCall(
-                            call.Value.Id,
-                            call.Value.Name,
-                            BinaryData.FromString(
-                                call.Value.Args.ToString())));
-                }
-
-                msgs.Add(new AssistantChatMessage(calls));
-
-                // Execute requested tools.
-                foreach (var toolCall in calls)
-                {
-                    switch (toolCall.FunctionName)
+                    case ChatFinishReason.Stop:
                     {
-                        case "web_search":
+                        // Normal assistant response.
+                        Debug.Assert(toolCalls.Count == 0);
+                        
+                        var respStr = response.ToString();
+
+                        Debug.Assert(!string.IsNullOrWhiteSpace(respStr));
+                        
+                        msgs.Add(new AssistantChatMessage(respStr));
+                        exitLoop = true;
+                        break;
+                    }
+                    case ChatFinishReason.ToolCalls:
+                    {
+                        string respStr;
+                        List<ChatToolCall> calls = new();
+                        AssistantChatMessage callsMsg;
+
+                        // Reconstruct assistant tool-call message.
+                        foreach (var call in toolCalls.OrderBy(x => x.Key))
                         {
-                            using JsonDocument args = JsonDocument.Parse(
-                                toolCall.FunctionArguments);
-                            string query = args.RootElement
-                                .GetProperty("query")
-                                .GetString()!;
+                            Log.Line($"Tool call ID: \"{call.Value.Id}\", name: \"{call.Value.Name}\", arguments: \"{call.Value.Args}\"");
 
-                            //Log.Line($"web_search: \"{query}\"..");
+                            calls.Add(
+                                ChatToolCall.CreateFunctionToolCall(
+                                    call.Value.Id,
+                                    call.Value.Name,
+                                    BinaryData.FromString(
+                                        call.Value.Args.ToString())));
+                        }
+                        callsMsg = new AssistantChatMessage(calls);
+                        respStr = response.ToString();
+                        if(!string.IsNullOrWhiteSpace(respStr))
+                        {
+                            callsMsg.Content.Add(
+                                ChatMessageContentPart.CreateTextPart(respStr));
+                        }
+                        msgs.Add(callsMsg);
 
-                            string? result = await SearXng.GetJson(query);
-
-                            if(result != null
-                                && maxToolResultLen < result.Length)
+                        // Execute requested tools.
+                        foreach (var toolCall in calls)
+                        {
+                            switch (toolCall.FunctionName)
                             {
-                                result = result.Substring(
-                                    0, maxToolResultLen - cutOffMarker.Length);
-                                result += cutOffMarker;
-                                Debug.Assert(result.Length == maxToolResultLen);
+                                case "web_search":
+                                {
+                                    using JsonDocument args = JsonDocument.Parse(
+                                        toolCall.FunctionArguments);
+                                    string query = args.RootElement
+                                        .GetProperty("query")
+                                        .GetString()!;
+
+                                    //Log.Line($"web_search: \"{query}\"..");
+
+                                    string? result = await SearXng.GetJson(query);
+
+                                    if(result != null
+                                        && maxToolResultLen < result.Length)
+                                    {
+                                        result = result.Substring(
+                                            0, maxToolResultLen - cutOffMarker.Length);
+                                        result += cutOffMarker;
+                                        Debug.Assert(result.Length == maxToolResultLen);
+                                    }
+
+                                    msgs.Add(
+                                        new ToolChatMessage(
+                                            toolCall.Id,
+                                            result
+                                                ?? "Search returned no results."));
+                                    break;
+                                }
+
+                                case "web_fetch":
+                                {
+                                    using JsonDocument args = JsonDocument.Parse(
+                                        toolCall.FunctionArguments);
+                                    string url = args.RootElement
+                                        .GetProperty("url")
+                                        .GetString()!;
+
+                                    //Log.Line($"web_fetch: \"{url}\"..");
+
+                                    string? result = Http2Article.Get(url);
+
+                                    if(result != null
+                                        && maxToolResultLen < result.Length)
+                                    {
+                                        result = result.Substring(
+                                            0, maxToolResultLen - cutOffMarker.Length);
+                                        result += cutOffMarker;
+                                        Debug.Assert(result.Length == maxToolResultLen);
+                                    }
+
+                                    msgs.Add(
+                                        new ToolChatMessage(
+                                            toolCall.Id,
+                                            result
+                                                ?? "Fetch returned no results."));
+                                    break;
+                                }
+
+                                default:
+                                {
+                                    throw new NotImplementedException(
+                                        $"Unknown tool: {toolCall.FunctionName}");
+                                }
                             }
-
-                            msgs.Add(
-                                new ToolChatMessage(
-                                    toolCall.Id,
-                                    result
-                                        ?? "Search returned no results."));
-                            break;
                         }
 
-                        case "web_fetch":
-                        {
-                            using JsonDocument args = JsonDocument.Parse(
-                                toolCall.FunctionArguments);
-                            string url = args.RootElement
-                                .GetProperty("url")
-                                .GetString()!;
+                        // Let the LLM continue with the tool results.
+                        exitLoop = false;
+                        break;
+                    }
 
-                            //Log.Line($"web_fetch: \"{url}\"..");
+                    case ChatFinishReason.Length:
+                    {
+                        throw new NotImplementedException(
+                            "Incomplete model output due to max. tokens parameter or token limit exceeded!");
+                    }
+                    case ChatFinishReason.ContentFilter:
+                    {
+                        throw new NotImplementedException(
+                            "Omitted content due to a content filter flag!");
+                    }
+                    case ChatFinishReason.FunctionCall:
+                    {
+                        throw new NotImplementedException(
+                            "\"Function calls\" are deprecated in favor of tool calls!");
+                    }
 
-                            string? result = Http2Article.Get(url);
-
-                            if(result != null
-                                && maxToolResultLen < result.Length)
-                            {
-                                result = result.Substring(
-                                    0, maxToolResultLen - cutOffMarker.Length);
-                                result += cutOffMarker;
-                                Debug.Assert(result.Length == maxToolResultLen);
-                            }
-
-                            msgs.Add(
-                                new ToolChatMessage(
-                                    toolCall.Id,
-                                    result
-                                        ?? "Fetch returned no results."));
-                            break;
-                        }
-
-                        default:
-                        {
-                            throw new NotImplementedException(
-                                $"Unknown tool: {toolCall.FunctionName}");
-                        }
+                    default:
+                    {
+                        throw new NotImplementedException(
+                            $"Unsupported finish reason \"{finishReason}\" given!");
                     }
                 }
-
-                // Let the LLM continue with the tool results.
+                if(exitLoop)
+                {
+                    break;
+                }
             }
 
             Console.WriteLine();
