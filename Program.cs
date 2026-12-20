@@ -24,7 +24,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
-using System.Threading.Tasks;
 using OpenAI.Chat;
 
 namespace PoldiTwo;
@@ -227,6 +226,19 @@ internal static class Program
                         // Reconstruct assistant tool-call message.
                         foreach (var call in toolCalls.OrderBy(x => x.Key))
                         {
+                            // No real error handling to throw an exception..
+                            if(call.Value.Id.Trim().Length == 0)
+                            {
+                                throw new Exception(
+                                    "Tool call without ID received!");
+                            }
+                            if(call.Value.Name.Trim().Length == 0)
+                            {
+                                throw new Exception(
+                                    $"Tool call (ID \"{call.Value.Id}\") without name received!");
+                            }
+                            //call.Value.Args
+
                             Log.Line($"Tool call ID: \"{call.Value.Id}\", name: \"{call.Value.Name}\", arguments: \"{Encoding.UTF8.GetString(call.Value.Args.ToArray())}\"");
 
                             calls.Add(
