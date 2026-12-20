@@ -145,7 +145,7 @@ internal static class Program
             {
                 // Variables to hold retrieved data:
                 StringBuilder response = new();
-                Dictionary<int, (string Id, string Name, StringBuilder Args)>
+                Dictionary<int, (string Id, string Name, List<byte> Args)>
                     toolCalls = new(); // To collect streamed tool calls.
                 ChatFinishReason? finishReason = null;
 
@@ -174,10 +174,7 @@ internal static class Program
                     {
                         if (!toolCalls.TryGetValue(toolUpd.Index, out var call))
                         {
-                            call = (
-                                string.Empty,
-                                string.Empty,
-                                new StringBuilder());
+                            call = (string.Empty, string.Empty, new());
                             toolCalls[toolUpd.Index] = call;
                         }
 
@@ -195,12 +192,9 @@ internal static class Program
 
                         if (toolUpd.FunctionArgumentsUpdate != null)
                         {
-                            // TODO: Seems to be a bug, because each chunk is getting decoded separately!
-                            var args = Encoding.UTF8.GetString(
-                                    toolUpd.FunctionArgumentsUpdate.ToArray());
-
-                            //Log.Line($"Received arguments: \"{args}\"");
-                            call.Args.Append(args);
+                             //Log.Line($"Received function arguments.");
+                            call.Args.AddRange(
+                                toolUpd.FunctionArgumentsUpdate.ToArray());
                         }
 
                         toolCalls[toolUpd.Index] = call;
@@ -233,14 +227,14 @@ internal static class Program
                         // Reconstruct assistant tool-call message.
                         foreach (var call in toolCalls.OrderBy(x => x.Key))
                         {
-                            Log.Line($"Tool call ID: \"{call.Value.Id}\", name: \"{call.Value.Name}\", arguments: \"{call.Value.Args}\"");
+                            Log.Line($"Tool call ID: \"{call.Value.Id}\", name: \"{call.Value.Name}\", arguments: \"{Encoding.UTF8.GetString(call.Value.Args.ToArray())}\"");
 
                             calls.Add(
                                 ChatToolCall.CreateFunctionToolCall(
                                     call.Value.Id,
                                     call.Value.Name,
-                                    BinaryData.FromString(
-                                        call.Value.Args.ToString())));
+                                    BinaryData.FromBytes(
+                                        call.Value.Args.ToArray())));
                         }
                         callsMsg = new AssistantChatMessage(calls);
                         respStr = response.ToString();
