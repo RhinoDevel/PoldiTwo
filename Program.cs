@@ -89,7 +89,7 @@ internal static class Program
         Console.WriteLine();
     }
 
-    internal static async Task<int> Main()
+    internal static int Main()
     {
         string cutOffMarker = "<TOOL RESPONSE WAS CUT OFF HERE (TOO LONG)>";
         int maxToolResultLen = C.D<int>("global:maxToolResultLen");
@@ -266,7 +266,7 @@ internal static class Program
 
                                     //Log.Line($"web_search: \"{query}\"..");
 
-                                    string? result = await SearXng.GetJson(query);
+                                    string? result = SearXng.GetJson(query).Result;
 
                                     if(result != null
                                         && maxToolResultLen < result.Length)
