@@ -90,7 +90,7 @@ internal static class Program
 
     internal static int Main()
     {
-        string cutOffMarker = "<TOOL RESPONSE WAS CUT OFF HERE (TOO LONG)>";
+        string cutOffMarker = C.D<string>("global:toolCutOffMarker");
         int maxToolResultLen = C.D<int>("global:maxToolResultLen");
         Debug.Assert(cutOffMarker.Length < maxToolResultLen);
 
@@ -108,6 +108,8 @@ internal static class Program
                 _webSearchTool,
                 _webFetchTool
             }
+            //, IncludeLogProbabilities
+            //, ReasoningEffortLevel
         };
 
         List<ChatMessage> msgs = new();
@@ -277,6 +279,7 @@ internal static class Program
                                     if(result != null
                                         && maxToolResultLen < result.Length)
                                     {
+                                        Log.Line("Cutting of web search result..");
                                         result = result.Substring(
                                             0, maxToolResultLen - cutOffMarker.Length);
                                         result += cutOffMarker;
@@ -306,6 +309,7 @@ internal static class Program
                                     if(result != null
                                         && maxToolResultLen < result.Length)
                                     {
+                                        Log.Line("Cutting of web fetch result..");
                                         result = result.Substring(
                                             0, maxToolResultLen - cutOffMarker.Length);
                                         result += cutOffMarker;
