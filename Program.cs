@@ -53,7 +53,7 @@ internal static class Program
         ChatTool.CreateFunctionTool(
             functionName: "web_fetch",
             functionDescription:
-                "Retrieve the (main) content from a given URL as text only. Use this when current information from a specific website is needed.",
+                "Retrieve the (main) content from a given URL as text or alternatively the complete original HTML. Use this when current information from a specific website is needed.",
             functionParameters: BinaryData.FromBytes(
                 """
                 {
@@ -62,9 +62,13 @@ internal static class Program
                         "url": {
                             "type": "string",
                             "description": "The URL of the website."
+                        },
+                        "html": {
+                            "type": "boolean",
+                            "description": "Request the original HTML."
                         }
                     },
-                    "required": [ "url" ]
+                    "required": [ "url", "html" ]
                 }
                 """u8.ToArray()));
 
@@ -301,10 +305,15 @@ internal static class Program
                                     string url = args.RootElement
                                         .GetProperty("url")
                                         .GetString()!;
+                                    bool html = args.RootElement
+                                        .GetProperty("html")
+                                        .GetBoolean();
 
-                                    //Log.Line($"web_fetch: \"{url}\"..");
+                                    Log.Line($"web_fetch: \"{url}\", as {(html ? "HTML" : "(main content) text")}\"..");
 
-                                    string? result = Http2Article.Get(url);
+                                    string? result = html
+                                        ? Http2Article.GetHtml(url)
+                                        : Http2Article.Get(url);
 
                                     if(result != null
                                         && maxToolResultLen < result.Length)
