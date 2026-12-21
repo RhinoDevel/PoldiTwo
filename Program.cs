@@ -119,6 +119,7 @@ internal static class Program
         List<ChatMessage> msgs = new();
 
         int totalTokenCount = 0;
+        int lastReasoningTokenCount = 0;
 
         Console.OutputEncoding = Encoding.UTF8;
 
@@ -127,7 +128,7 @@ internal static class Program
             string? userPrompt;
 
             ConsoleWriteLine(
-                $"[USER] (token count: {totalTokenCount})",
+                $"[USER] (last reasoning token count: {lastReasoningTokenCount}; token count: {totalTokenCount})",
                 ConsoleColor.White,
                 ConsoleColor.Green);
             userPrompt = Console.ReadLine();
@@ -167,6 +168,10 @@ internal static class Program
                     if(complUpd.Usage is not null) // Necessary?
                     {
                         totalTokenCount = complUpd.Usage.TotalTokenCount;
+
+                        lastReasoningTokenCount =
+                            complUpd.Usage.OutputTokenDetails?.ReasoningTokenCount
+                                ?? 0;
                     }
 
                     foreach (var complUpdPart in complUpd.ContentUpdate)
