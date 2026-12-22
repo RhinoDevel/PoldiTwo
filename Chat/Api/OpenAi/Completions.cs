@@ -125,7 +125,9 @@ internal class Completions : Base
             bool exitLoop;
             
             foreach ( // Get all data for current msg. history.
-                var complUpd in _client.CompleteChatStreaming(_msgs, _options)) // TODO: Handle exceptions (e.g., if no connection)!
+                var complUpd
+                        // Throws exceptions (e.g., if no connection).
+                        in _client.CompleteChatStreaming(_msgs, _options))
             {
                 if(complUpd.FinishReason is not null)
                 {

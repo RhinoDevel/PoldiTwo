@@ -31,7 +31,17 @@ internal static class Singleton
         {
             return null;
         }
-        return _api.Send(userPrompt);
+        
+        try
+        {
+            return _api.Send(userPrompt);
+        }
+        catch(Exception e)
+        {
+            Log.Line(
+                $"Error: Send failed with exception msg. \"{e.Message}\"!");
+            return null;
+        }
     }
 
     internal static bool ReInit(Params p)
