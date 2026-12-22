@@ -17,14 +17,21 @@
 
 // Marcel Timm, RhinoDevel, 2026dec22
 
+using System;
+
 namespace PoldiTwo.Chat;
 
 internal class Params
 {
+    internal ApiType Type { get; set; } = ApiType.Invalid;
     internal Api.Params ApiParams { get; set; } = new();
 
     internal bool IsValid()
     {
+        if(!Enum.IsDefined(Type) || Type == ApiType.Invalid)
+        {
+            return false;
+        }
         if(!ApiParams.IsValid())
         {
             return false;

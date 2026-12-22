@@ -17,6 +17,8 @@
 
 // Marcel Timm, RhinoDevel, 2026dec22
 
+using System;
+
 namespace PoldiTwo.Chat;
 
 internal static class Singleton
@@ -38,7 +40,21 @@ internal static class Singleton
         {
             return false;
         }
-        _api = new Api.OpenAi.Completions(p.ApiParams); // TODO: Hard-coded to OpenAI's Completions API!
+
+        switch(p.Type)
+        {
+            case ApiType.OpenAiCompletions:
+            {
+                _api = new Api.OpenAi.Completions(p.ApiParams);
+                break;     
+            }
+
+            default:
+            {
+                throw new NotImplementedException(
+                    "Unsupported API type given!");
+            }
+        }
         return true;
     }
 }

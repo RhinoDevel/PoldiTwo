@@ -50,6 +50,7 @@ internal static class Program
         Chat.Singleton.ReInit(
             new Chat.Params
             {
+                Type = Chat.ApiType.OpenAiCompletions,
                 ApiParams = new Chat.Api.Params
                 {
                     CutOffMarker = C.D<string>("global:toolCutOffMarker"),
