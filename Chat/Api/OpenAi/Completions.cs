@@ -23,59 +23,30 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
-using System.Text.Json;
 using OpenAI.Chat;
 
 namespace PoldiTwo.Chat.Api.OpenAi;
 
 internal class Completions : Base
 {
-    // TODO: Hard-coded, these tools do NOT belong here!
-    private static readonly ChatTool _webSearchTool =
-        ChatTool.CreateFunctionTool(
-            functionName: "web_search",
-            functionDescription:
-                "Search the internet using SearXNG. Use this when current information or web research is needed.",
-            functionParameters: BinaryData.FromBytes(
-                """
-                {
-                    "type": "object",
-                    "properties": {
-                        "query": {
-                            "type": "string",
-                            "description": "The search query."
-                        }
-                    },
-                    "required": [ "query" ]
-                }
-                """u8.ToArray()));
-    private static readonly ChatTool _webFetchTool =
-        ChatTool.CreateFunctionTool(
-            functionName: "web_fetch",
-            functionDescription:
-                "Retrieve the (main) content from a given URL as text or alternatively the complete original HTML. Use this when current information from a specific website is needed.",
-            functionParameters: BinaryData.FromBytes(
-                """
-                {
-                    "type": "object",
-                    "properties": {
-                        "url": {
-                            "type": "string",
-                            "description": "The URL of the website."
-                        },
-                        "html": {
-                            "type": "boolean",
-                            "description": "Request the original HTML."
-                        }
-                    },
-                    "required": [ "url", "html" ]
-                }
-                """u8.ToArray()));
-
     private ChatClient _client;
     private ChatCompletionOptions _options;
     private List<ChatMessage> _msgs;
     private int _totalTokenCount;
+
+    private static ChatTool CreateChatTool(Tool tool)
+    {
+        return ChatTool.CreateFunctionTool(
+            functionName: tool.Name,
+            functionDescription: tool.Description,
+            functionParameters: BinaryData.FromBytes(
+                Encoding.UTF8.GetBytes(tool.Parameters)));
+    }
+
+    private static List<ChatTool> CreateChatTools()
+    {
+        return Tools.All.Select(CreateChatTool).ToList();
+    }
 
     internal Completions(Params p) : base(p)
     {
@@ -89,13 +60,14 @@ internal class Completions : Base
 
         _options = new()
         {
-            Tools = { 
-                _webSearchTool,
-                _webFetchTool
-            }
+            //Tools // See below.
             //, IncludeLogProbabilities
             //, ReasoningEffortLevel
         };
+        foreach (ChatTool tool in CreateChatTools())
+        {
+            _options.Tools.Add(tool);
+        }
 
         _msgs = new();
 
@@ -240,66 +212,18 @@ internal class Completions : Base
                     }
                     _msgs.Add(callsMsg);
 
-                    // Execute requested tools.
+                    // Execute requested tool calls.
                     foreach (var toolCall in calls)
                     {
-                        switch (toolCall.FunctionName)
-                        {
-                            case "web_search":
-                            {
-                                using JsonDocument args = JsonDocument.Parse(
-                                    toolCall.FunctionArguments);
-                                string query = args.RootElement
-                                    .GetProperty("query")
-                                    .GetString()!;
+                        // Throws exception, if unknown tool call name.
+                        var t = Tools.All.First(
+                                    t => t.Name == toolCall.FunctionName);
+                        string result = t.GetResult(
+                            toolCall.FunctionArguments.ToString());
 
-                                //Log.Line($"web_search: \"{query}\"..");
-
-                                string? result = SearXng.GetJson(query).Result;
-
-                                result = GetCutOffToolResult(result);
-
-                                _msgs.Add(
-                                    new ToolChatMessage(
-                                        toolCall.Id,
-                                        result
-                                            ?? "Search returned no results."));
-                                break;
-                            }
-
-                            case "web_fetch":
-                            {
-                                using JsonDocument args = JsonDocument.Parse(
-                                    toolCall.FunctionArguments);
-                                string url = args.RootElement
-                                    .GetProperty("url")
-                                    .GetString()!;
-                                bool html = args.RootElement
-                                    .GetProperty("html")
-                                    .GetBoolean();
-
-                                Log.Line($"web_fetch: \"{url}\", as {(html ? "HTML" : "(main content) text")}\"..");
-
-                                string? result = html
-                                    ? Http2Article.GetHtml(url)
-                                    : Http2Article.Get(url);
-
-                                result = GetCutOffToolResult(result);
-
-                                _msgs.Add(
-                                    new ToolChatMessage(
-                                        toolCall.Id,
-                                        result
-                                            ?? "Fetch returned no results."));
-                                break;
-                            }
-
-                            default:
-                            {
-                                throw new NotImplementedException(
-                                    $"Unknown tool: {toolCall.FunctionName}");
-                            }
-                        }
+                        _msgs.Add(
+                            new ToolChatMessage(
+                                    toolCall.Id, GetCutOffToolResult(result)));
                     }
 
                     // Let the LLM continue with the tool results.

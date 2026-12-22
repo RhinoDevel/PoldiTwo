@@ -33,20 +33,16 @@ internal abstract class Base
 
     internal abstract Response? Send(string userPrompt);
 
-    protected string? GetCutOffToolResult(string? result)
+    protected string GetCutOffToolResult(string result)
     {
         string buf;
 
-        if(result is null)
-        {
-            return null;
-        }
         if(result.Length <= _p.MaxToolResultLen)
         {
             return result;
         }
 
-        Log.Line("Cutting of web search result..");
+        Log.Line("Cutting of tool result..");
         buf = result.Substring(0, _p.MaxToolResultLen - _p.CutOffMarker.Length);
         buf += _p.CutOffMarker;
         Debug.Assert(buf.Length == _p.MaxToolResultLen);

@@ -32,7 +32,7 @@ internal class Tool
     internal string Parameters { get; set; } = string.Empty;
 
     /// <remarks>
-    /// Returns result, retrieves tool call ID and tool call function arguments.
+    /// Returns result, retrieves tool call function arguments.
     /// </remarks>
-    internal required Func<string, string, string> GetResult { get; set; }
+    internal required Func<string, string> GetResult { get; set; }
 }
