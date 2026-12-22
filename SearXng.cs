@@ -52,7 +52,7 @@ namespace PoldiTwo
                 $"{_baseUrl}{_postfixSearch}{WebUtility.UrlEncode(query)}";
 
             jsonSearch = await Http.GetStrAsync(searchUrl);
-            if (jsonSearch == null)
+            if (jsonSearch is null)
             {
                 return null; // (called method logs on error)
             }

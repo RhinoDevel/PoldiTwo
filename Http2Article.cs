@@ -166,7 +166,7 @@ namespace PoldiTwo
                 using var result = JsonDocument.Parse(json!);
                 var text = result.RootElement.GetProperty("text").GetString();
 
-                if (text == null)
+                if (text is null)
                 {
                     Log.Line("Error: Failed to extract article!");
                     return null;
