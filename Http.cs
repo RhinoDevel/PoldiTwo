@@ -24,14 +24,8 @@ using System.Threading.Tasks;
 namespace PoldiTwo
 {
     /// <summary>
-    /// A simple HTTP client (e.g. used for the Wikipedia search).
+    /// A simple HTTP client.
     /// </summary>
-    /// <remarks>
-    /// Not really thread-safe (let's restrict usage to one request at a time).
-    /// 
-    /// No solution for the problem of retaining stale DNS entries (just to keep
-    /// in mind).
-    /// </remarks>
     internal static class Http
     {
         private static readonly string _userAgent =
@@ -44,11 +38,18 @@ namespace PoldiTwo
         static Http()
         {
             _client = new HttpClient(
-                new HttpClientHandler
+                new SocketsHttpHandler
                 {
-                    // Allow self-signed server certificates:
-                    ServerCertificateCustomValidationCallback =
-                        (message, cert, chain, errors) => { return true; }
+                    // To avoid retaining stale DNS entries for too long.
+                    PooledConnectionLifetime = TimeSpan.FromMinutes(5) // Hard-coded
+
+                    //, SslOptions =
+                    //{
+                    //    // Allow self-signed server certificates (warning,
+                    //    // this would allow interceptions).
+                    //    RemoteCertificateValidationCallback =
+                    //        (sender, cert, chain, errors) => true
+                    //}
                 })
                 {
                     Timeout = TimeSpan.FromSeconds(_timeout)
@@ -57,17 +58,39 @@ namespace PoldiTwo
             _client.DefaultRequestHeaders.UserAgent.ParseAdd(_userAgent);
         }
 
-        internal static async Task<string?> GetStrAsync(string url)
+        internal static async Task<(string Content, string? ContentType)?>
+            GetContentAsync(string url)
         {
             try
             {
-                return await _client.GetStringAsync(url);
+                using HttpResponseMessage response = await _client.GetAsync(url);
+                string content;
+                string? contentType;
+
+                // .GetStringAsync() does this implicitly, .GetAsync() does not.
+                response.EnsureSuccessStatusCode();
+
+                content = await response.Content.ReadAsStringAsync();
+                contentType = response.Content.Headers.ContentType?.MediaType;
+
+                return (content, contentType);
             }
             catch (Exception e)
             {
                 Log.Line($"Error: Request to URL \"{url}\" failed with exception (msg.: \"{e.Message}\")!");
                 return null;
             }
+        }
+
+        internal static async Task<string?> GetStrAsync(string url)
+        {
+            var result = await GetContentAsync(url);
+
+            if(result == null)
+            {
+                return null; // (called method logs on error)
+            }
+            return result.Value.Content;
         }
     }
 }
