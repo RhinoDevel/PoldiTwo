@@ -89,7 +89,7 @@ internal static class Program
                 "[ASSISTANT]", ConsoleColor.White, ConsoleColor.Blue);
 
             response = await Chat.Singleton.SendAsync(userPrompt);
-            if(response == null)
+            if(response is null)
             {
                 Log.Line("Error: Failed to get response! Exiting..");
                 return -1;
