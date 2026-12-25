@@ -23,6 +23,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 // Tested:
 // - https://github.com/RhinoDevel/cbmtapepi
@@ -57,7 +58,7 @@ internal static class Http2Article
     private static readonly string _readabilityJs = File.ReadAllText(
         _pathReadabilityJs);
 
-    internal static string? GetHtml(string url)
+    internal static async Task<string?> GetHtmlAsync(string url)
     {
         string? html;
 
@@ -67,7 +68,7 @@ internal static class Http2Article
         // *** Load HTML from given URL:                                     ***
         // *********************************************************************
 
-        html = Http.GetStrAsync(url).Result;
+        html = await Http.GetStrAsync(url);
         if (html is null)
         {
             Log.Line($"Error: Failed to load from given URL!");
@@ -79,10 +80,9 @@ internal static class Http2Article
         // *********************************************************************
 
         {
-            using var ctx = BrowsingContext.New(); // Default context conf.
-            using var doc = ctx
-                .OpenAsync(r => r.Content(html).Address(url))
-                .Result;
+            using var ctx = BrowsingContext.New(); // Default context config.
+            using var doc = await ctx.OpenAsync(
+                r => r.Content(html).Address(url));
 
             foreach (var script in doc.QuerySelectorAll("script").ToList())
             {
@@ -103,7 +103,7 @@ internal static class Http2Article
     /// <remarks>
     /// Does not support websites that lazy-load their content.
     /// </remarks>
-    internal static string? GetMainArticleFromHtml(string url)
+    internal static async Task<string?> GetMainArticleFromHtmlAsync(string url)
     {
         string? html;
         string article;
@@ -112,7 +112,7 @@ internal static class Http2Article
         // *** Load HTML w/o scripts from given URL:                         ***
         // *********************************************************************
 
-        html = GetHtml(url);
+        html = await GetHtmlAsync(url);
         if (html is null)
         {
             return null; // (called method logged)
@@ -157,9 +157,8 @@ return JSON.stringify(o);
 })();";
             using var ctx = BrowsingContext.New(
                 Configuration.Default.WithCss().WithJs());
-            using var doc = ctx
-                .OpenAsync(r => r.Content(html).Address(url))
-                .Result;
+            using var doc = await ctx.OpenAsync(
+                r => r.Content(html).Address(url));
             var json = doc.ExecuteScript(
                     _readabilityJs + "\n;\n" + extractJs)
                         ?.ToString();

@@ -85,8 +85,8 @@ internal static class Tools
             Log.Line($"web_fetch: \"{url}\", as {(html ? "HTML" : "(main content) text")}\"..");
 
             string? result = html
-                ? Http2Article.GetHtml(url)
-                : Http2Article.GetMainArticleFromHtml(url);
+                ? Http2Article.GetHtmlAsync(url).Result
+                : Http2Article.GetMainArticleFromHtmlAsync(url).Result;
 
             return result ?? "Fetch returned no results.";
         }
