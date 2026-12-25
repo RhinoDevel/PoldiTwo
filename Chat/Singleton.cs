@@ -34,7 +34,7 @@ internal static class Singleton
         
         try
         {
-            return _api.Send(userPrompt);
+            return _api.SendAsync(userPrompt).Result;
         }
         catch(Exception e)
         {

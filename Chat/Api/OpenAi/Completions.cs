@@ -23,6 +23,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using OpenAI.Chat;
 
 namespace PoldiTwo.Chat.Api.OpenAi;
@@ -74,7 +75,7 @@ internal class Completions : Base
         _totalTokenCount = 0;
     }
 
-    internal override Response? Send(string userPrompt)
+    internal override async Task<Response?> SendAsync(string userPrompt)
     {
         var trimmedUserPrompt = userPrompt.Trim();
         string? finalRespStr = null;
@@ -218,9 +219,8 @@ internal class Completions : Base
                         // Throws exception, if unknown tool call name.
                         var t = Tools.All.First(
                                     t => t.Name == toolCall.FunctionName);
-                        string result = t.GetResultAsync(
-                            toolCall.FunctionArguments.ToString())
-                                .Result;
+                        string result = await t.GetResultAsync(
+                            toolCall.FunctionArguments.ToString());
 
                         _msgs.Add(
                             new ToolChatMessage(
