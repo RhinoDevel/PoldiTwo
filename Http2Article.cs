@@ -159,42 +159,34 @@ return JSON.stringify(o);
             return null; // (called method logged on error)
         }
 
-        if(url.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
-            || url.EndsWith(".htm", StringComparison.OrdinalIgnoreCase))
-        {
-            // Always trusting an explicit file ending, here.
+        // See:
+        // https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types
 
-            Log.Line("Detected HTML via file ending.");
+        // Always trusting an explicit file ending, here.
+        if(url.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+            || url.EndsWith(".htm", StringComparison.OrdinalIgnoreCase)
+            || resp.Value.ContentType == "text/html")
+        {
+            Log.Line("Detected HTML via file ending or content type.");
             return await GetPreparedHtml( // (method logs on error)
                 url, resp.Value.Content, mainArticleIfHtml);
         }
 
-        // See:
-        // https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types
-        switch(resp.Value.ContentType)
+        if(resp.Value.ContentType == "application/json"
+            || resp.Value.ContentType == "application/xml"
+            || resp.Value.ContentType == "application/toml"
+            || resp.Value.ContentType == "application/yaml"
+            || resp.Value.ContentType == "application/javascript"
+            || (resp.Value.ContentType is not null
+                && (resp.Value.ContentType.StartsWith("text/")
+                    || resp.Value.ContentType.EndsWith("+json")
+                    || resp.Value.ContentType.EndsWith("+xml"))))
         {
-            case "text/html":
-            {
-                Log.Line("Detected HTML via content type.");
-                return await GetPreparedHtml( // (method logs on error)
-                    url, resp.Value.Content, mainArticleIfHtml);
-            }
+            Log.Line("Detected (non-HTML) text via content type.");
+            return resp.Value.Content;
+        }
 
-            case "text/plain":
-            case "text/css":
-            case "text/javascript":
-            case "application/json":
-            {
-                Log.Line("Detected (non-HTML) text via content type.");
-                return resp.Value.Content;
-            }
-
-            case null: // (falls through)
-            default:
-            {
-                Log.Line($"Warning: Neither HTML, nor text content received from \"{url}\", returning null..");
-                return null;
-            }
-        }        
+        Log.Line($"Warning: Neither HTML, nor text content received from \"{url}\", returning null..");
+        return null;      
     }
 }
