@@ -18,6 +18,7 @@
 // Marcel Timm, RhinoDevel, 2026dec22
 
 using System;
+using System.Threading.Tasks;
 
 namespace PoldiTwo.Chat;
 
@@ -25,7 +26,7 @@ internal static class Singleton
 {
     private static Api.Base? _api;
 
-    internal static Api.Response? Send(string userPrompt)
+    internal static async Task<Api.Response?> SendAsync(string userPrompt)
     {
         if(_api is null)
         {
@@ -34,7 +35,7 @@ internal static class Singleton
         
         try
         {
-            return _api.SendAsync(userPrompt).Result;
+            return await _api.SendAsync(userPrompt);
         }
         catch(Exception e)
         {
