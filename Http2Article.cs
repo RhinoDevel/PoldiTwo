@@ -20,6 +20,7 @@
 using AngleSharp;
 using AngleSharp.Js;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -58,72 +59,25 @@ internal static class Http2Article
     private static readonly string _readabilityJs = File.ReadAllText(
         _pathReadabilityJs);
 
-    internal static async Task<string?> GetHtmlAsync(string url)
+    private static async Task<string> GetWithoutScripts(string url, string html)
     {
-        string? html;
+        using var ctx = BrowsingContext.New(); // Default context configuration.
+        using var doc = await ctx.OpenAsync(
+            r => r.Content(html).Address(url));
 
-        Log.Line($"URL: \"{url}\"");
-
-        // *********************************************************************
-        // *** Load HTML from given URL:                                     ***
-        // *********************************************************************
-
-        html = await Http.GetStrAsync(url);
-        if (html is null)
+        foreach (var script in doc.QuerySelectorAll("script").ToList())
         {
-            Log.Line($"Error: Failed to load from given URL!");
-            return null;
+            script.Remove(); // In-place
         }
-
-        // *********************************************************************
-        // *** Get rid of any scripts (with JavaScript disabled):            ***
-        // *********************************************************************
-
-        {
-            using var ctx = BrowsingContext.New(); // Default context config.
-            using var doc = await ctx.OpenAsync(
-                r => r.Content(html).Address(url));
-
-            foreach (var script in doc.QuerySelectorAll("script").ToList())
-            {
-                script.Remove(); // In-place
-            }
-
-            html = "<!DOCTYPE html>" + doc.DocumentElement.OuterHtml;
-        }
-
-        return html;
+        return "<!DOCTYPE html>" + doc.DocumentElement.OuterHtml;
     }
 
     /// <summary>
-    /// Loads HTML (assuming, it is HTML..) from given URL and tries to extract
-    /// the text-only content for the "main article" found in that HTML. Keeps
-    /// links by converting them to Markdown format.
+    /// Try to get the "main article" (HTML) via Readability.js
     /// </summary>
-    /// <remarks>
-    /// Does not support websites that lazy-load their content.
-    /// </remarks>
-    internal static async Task<string?> GetMainArticleFromHtmlAsync(string url)
+    private static async Task<string?> GetMainArticle(string url, string html)
     {
-        string? html;
-        string article;
-
-        // *********************************************************************
-        // *** Load HTML w/o scripts from given URL:                         ***
-        // *********************************************************************
-
-        html = await GetHtmlAsync(url);
-        if (html is null)
-        {
-            return null; // (called method logged)
-        }
-
-        // *********************************************************************
-        // *** Try to get the "main article" (HTML) via Readability.js:      ***
-        // *********************************************************************
-
-        {
-            var extractJs = @"
+        var extractJs = @"
 (function() // IIFE
 {
 let o = { text: null };
@@ -155,23 +109,91 @@ catch
 }
 return JSON.stringify(o);
 })();";
-            using var ctx = BrowsingContext.New(
-                Configuration.Default.WithCss().WithJs());
-            using var doc = await ctx.OpenAsync(
-                r => r.Content(html).Address(url));
-            var json = doc.ExecuteScript(
-                    _readabilityJs + "\n;\n" + extractJs)
-                        ?.ToString();
-            using var result = JsonDocument.Parse(json!);
-            var text = result.RootElement.GetProperty("text").GetString();
+        using var ctx = BrowsingContext.New(
+            Configuration.Default.WithCss().WithJs());
+        using var doc = await ctx.OpenAsync(r => r.Content(html).Address(url));
+        var json = doc.ExecuteScript(_readabilityJs + "\n;\n" + extractJs)
+                ?.ToString();
+        using var result = JsonDocument.Parse(json!);
+        var retVal = result.RootElement.GetProperty("text").GetString();
 
-            if (text is null)
+        if (retVal is null)
+        {
+            Log.Line("Error: Failed to extract article!");
+        }
+        return retVal;
+    }
+
+    private static async Task<string?> GetPreparedHtml(
+        string url, string html, bool mainArticle)
+    {
+        var buf = await GetWithoutScripts(url, html);
+
+        if(buf is null)
+        {
+            return null; // (called method logged on error)
+        }
+
+        if(!mainArticle)
+        {
+            return html;
+        }
+        return await GetMainArticle(url, html); // (method logs on error)
+    }
+
+    /// <summary>
+    /// Return text content from given <paramref name="url"/>, if it is either
+    /// detected as text or HTML. Return null, if neither text, nor HTML. If it
+    /// is detected as HTML, scripts will always be removed before returning the
+    /// HTML to the caller. If <paramref name="mainArticleIfHtml"/> is
+    /// set/enabled, this method attempts to return the "main article" from the
+    /// HTML, only (while returning links in Markdown format).
+    /// </summary>
+    internal static async Task<string?> Get(string url, bool mainArticleIfHtml)
+    {
+        (string Content, string? ContentType)? resp;
+
+        resp = await Http.GetContentAsync(url);
+        if(resp == null)
+        {
+            return null; // (called method logged on error)
+        }
+
+        if(url.EndsWith(".html") || url.EndsWith(".htm"))
+        {
+            // Always trusting an explicit file ending, here.
+
+            Log.Line("Detected HTML via file ending.");
+            return await GetPreparedHtml( // (method logs on error)
+                url, resp.Value.Content, mainArticleIfHtml);
+        }
+
+        // See:
+        // https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types
+        switch(resp.Value.ContentType)
+        {
+            case "text/html":
             {
-                Log.Line("Error: Failed to extract article!");
+                Log.Line("Detected HTML via content type.");
+                return await GetPreparedHtml( // (method logs on error)
+                    url, resp.Value.Content, mainArticleIfHtml);
+            }
+
+            case "text/plain":
+            case "text/css":
+            case "text/javascript":
+            case "application/json":
+            {
+                Log.Line("Detected (non-HTML) text via content type.");
+                return resp.Value.Content;
+            }
+
+            case null: // (falls through)
+            default:
+            {
+                Log.Line($"Warning: Neither HTML, nor text content received from \"{url}\", returning null..");
                 return null;
             }
-            article = text;
-        }
-        return article;
+        }        
     }
 }
