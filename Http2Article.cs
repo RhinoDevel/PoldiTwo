@@ -159,7 +159,8 @@ return JSON.stringify(o);
             return null; // (called method logged on error)
         }
 
-        if(url.EndsWith(".html") || url.EndsWith(".htm"))
+        if(url.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+            || url.EndsWith(".htm", StringComparison.OrdinalIgnoreCase))
         {
             // Always trusting an explicit file ending, here.
 
