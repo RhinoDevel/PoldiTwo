@@ -218,8 +218,9 @@ internal class Completions : Base
                         // Throws exception, if unknown tool call name.
                         var t = Tools.All.First(
                                     t => t.Name == toolCall.FunctionName);
-                        string result = t.GetResult(
-                            toolCall.FunctionArguments.ToString());
+                        string result = t.GetResultAsync(
+                            toolCall.FunctionArguments.ToString())
+                                .Result;
 
                         _msgs.Add(
                             new ToolChatMessage(

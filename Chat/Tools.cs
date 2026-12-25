@@ -41,14 +41,14 @@ internal static class Tools
                 "required": [ "query" ]
             }
             """,
-        GetResult = args =>
+        GetResultAsync = async args =>
         {
             using JsonDocument o = JsonDocument.Parse(args);
             string query = o.RootElement.GetProperty("query").GetString()!;
 
             Log.Line($"web_search: \"{query}\"..");
 
-            string? result = SearXng.GetJson(query).Result;
+            string? result = await SearXng.GetJson(query);
 
             return result ?? "Search returned no results.";
         }
@@ -76,7 +76,7 @@ internal static class Tools
                 "required": [ "url", "html" ]
             }
             """,
-        GetResult = args =>
+        GetResultAsync = async args =>
         {
             using JsonDocument o = JsonDocument.Parse(args);
             string url = o.RootElement.GetProperty("url").GetString()!;
@@ -85,8 +85,8 @@ internal static class Tools
             Log.Line($"web_fetch: \"{url}\", as {(html ? "HTML" : "(main content) text")}\"..");
 
             string? result = html
-                ? Http2Article.GetHtmlAsync(url).Result
-                : Http2Article.GetMainArticleFromHtmlAsync(url).Result;
+                ? await Http2Article.GetHtmlAsync(url)
+                : await Http2Article.GetMainArticleFromHtmlAsync(url);
 
             return result ?? "Fetch returned no results.";
         }
