@@ -57,7 +57,7 @@ internal static class Tools
     internal static readonly Tool WebFetch = new Tool
     {
         Name = "web_fetch",
-        Description = "Retrieve the (main) content from a given URL as text or alternatively the complete original HTML. Use this when current information from a specific website is needed.",
+        Description = "Fetch text content from a given URL.",
         Parameters =
             """
             {
@@ -65,25 +65,20 @@ internal static class Tools
                 "properties": {
                     "url": {
                         "type": "string",
-                        "description": "The URL of the website."
-                    },
-                    "html": {
-                        "type": "boolean",
-                        "description": "Request the original HTML."
+                        "description": "The URL to fetch text content from."
                     }
                 },
-                "required": [ "url", "html" ]
+                "required": [ "url" ]
             }
             """,
         GetResultAsync = async args =>
         {
             using JsonDocument o = JsonDocument.Parse(args);
             string url = o.RootElement.GetProperty("url").GetString()!;
-            bool html = o.RootElement.GetProperty("html").GetBoolean();
 
-            Log.Line($"web_fetch: \"{url}\", as {(html ? "HTML" : "(main content) text")}\"..");
+            Log.Line($"web_fetch: \"{url}\"..");
 
-            string? result = await Http2Article.Get(url, !html);
+            string? result = await Http2Article.Get(url, true);
 
             return result ?? "Fetch returned no results.";
         }
