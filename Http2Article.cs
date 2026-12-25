@@ -136,9 +136,9 @@ return JSON.stringify(o);
 
         if(!mainArticle)
         {
-            return html;
+            return buf;
         }
-        return await GetMainArticle(url, html); // (method logs on error)
+        return await GetMainArticle(url, buf); // (method logs on error)
     }
 
     /// <summary>
