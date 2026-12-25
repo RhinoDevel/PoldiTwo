@@ -19,6 +19,7 @@
 
 using System;
 using System.Text;
+using System.Threading.Tasks;
 namespace PoldiTwo;
 
 internal static class Program
@@ -43,7 +44,7 @@ internal static class Program
         Console.WriteLine();
     }
 
-    internal static int Main()
+    internal static async Task<int> Main()
     {
         int totalTokenCount = 0;
 
@@ -87,7 +88,7 @@ internal static class Program
             ConsoleWriteLine(
                 "[ASSISTANT]", ConsoleColor.White, ConsoleColor.Blue);
 
-            response = Chat.Singleton.SendAsync(userPrompt).Result;
+            response = await Chat.Singleton.SendAsync(userPrompt);
             if(response == null)
             {
                 Log.Line("Error: Failed to get response! Exiting..");
