@@ -54,7 +54,6 @@ internal static class Tools
         }
     };
 
-    // TODO: Make it work with non-HTML files (assumes all files being HTML right now, e.g. TOML..)!
     internal static readonly Tool WebFetch = new Tool
     {
         Name = "web_fetch",
