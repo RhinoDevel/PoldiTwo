@@ -125,20 +125,28 @@ return JSON.stringify(o);
     }
 
     private static async Task<string?> GetPreparedHtml(
-        string url, string html, bool mainArticle)
+        string url, string html, bool mainArticleRequested)
     {
-        var buf = await GetWithoutScripts(url, html);
+        var withoutScripts = await GetWithoutScripts(url, html);
+        string? mainArticle;
 
-        if(buf is null)
+        if(withoutScripts is null)
         {
             return null; // (called method logged on error)
         }
 
-        if(!mainArticle)
+        if(!mainArticleRequested)
         {
-            return buf;
+            return withoutScripts;
         }
-        return await GetMainArticle(url, buf); // (method logs on error)
+
+        mainArticle = await GetMainArticle(url, withoutScripts);
+        if(mainArticle is null)
+        {
+            Log.Line($"Returning full/original HTML without scripts, because \"main article\" extraction failed..");
+            return withoutScripts;
+        }
+        return mainArticle;
     }
 
     /// <summary>
@@ -154,7 +162,7 @@ return JSON.stringify(o);
         (string Content, string? ContentType)? resp;
 
         resp = await Http.GetContentAsync(url);
-        if(resp == null)
+        if(resp is null)
         {
             return null; // (called method logged on error)
         }
