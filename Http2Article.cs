@@ -103,7 +103,7 @@ namespace PoldiTwo
         /// <remarks>
         /// Does not support websites that lazy-load their content.
         /// </remarks>
-        internal static string? Get(string url)
+        internal static string? GetMainArticleFromHtml(string url)
         {
             string? html;
             string article;

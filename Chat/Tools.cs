@@ -86,7 +86,7 @@ internal static class Tools
 
             string? result = html
                 ? Http2Article.GetHtml(url)
-                : Http2Article.Get(url);
+                : Http2Article.GetMainArticleFromHtml(url);
 
             return result ?? "Fetch returned no results.";
         }
