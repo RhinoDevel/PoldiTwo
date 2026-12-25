@@ -69,14 +69,5 @@ namespace PoldiTwo
                 return null;
             }
         }
-
-        internal static async Task GetStrAsync(
-            string url, Action<string?> onDone)
-        {
-            var str = await GetStrAsync(url);
-
-            onDone(str);
-        }
     }
-
 }
