@@ -123,7 +123,8 @@ internal static class Program
             }
             catch(OperationCanceledException)
             {
-                Console.WriteLine("*** CANCELED ***"); // TODO: Improve!
+                ConsoleWriteLine(
+                    "USER CANCELED", ConsoleColor.White, ConsoleColor.Red);
                 continue;
             }
             finally
