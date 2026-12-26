@@ -72,7 +72,7 @@ namespace PoldiTwo
                 // .GetStringAsync() does this implicitly, .GetAsync() does not.
                 response.EnsureSuccessStatusCode();
 
-                content = await response.Content.ReadAsStringAsync();
+                content = await response.Content.ReadAsStringAsync(ct);
                 contentType = response.Content.Headers.ContentType?.MediaType;
 
                 return (content, contentType);
