@@ -50,7 +50,7 @@ internal static class Program
     private static void OnCancelKeyPress(
         object? sender, ConsoleCancelEventArgs args)
     {
-        var cts = _cts; // May runs on another thread, so doing this (atomic).
+        var cts = _cts; // May runs in another thread, so doing this (atomic).
 
         if(cts is null)
         {
@@ -65,7 +65,7 @@ internal static class Program
         }
         catch(ObjectDisposedException)
         {
-            // The request has just finihed.
+            // The request has just finished.
         }
     }
 

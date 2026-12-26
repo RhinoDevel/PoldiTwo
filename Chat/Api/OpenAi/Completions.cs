@@ -231,7 +231,7 @@ internal class Completions : Base
                             var t = Tools.All.First(
                                         t => t.Name == toolCall.FunctionName);
 
-                            // May throws an exception, if user canceled.
+                            // May throw an exception, if user canceled.
                             string result = await t.GetResultAsync(
                                 toolCall.FunctionArguments.ToString(), ct);
 
