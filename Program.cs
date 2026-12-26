@@ -52,12 +52,12 @@ internal static class Program
     {
         var cts = _cts; // May runs in another thread, so doing this (atomic).
 
+        args.Cancel = true; // Always prevents killing the process.
+
         if(cts is null)
         {
             return;
         }
-
-        args.Cancel = true; // Prevents killing the process.
 
         try
         {
@@ -103,13 +103,13 @@ internal static class Program
                 ConsoleColor.Green);
             userPrompt = Console.ReadLine();
 
-            if(userPrompt is null)
-            {
-                return 0;
-            }
-            if(userPrompt.Trim().Length == 0)
+            if(string.IsNullOrWhiteSpace(userPrompt))
             {
                 continue;
+            }
+            if(userPrompt.Trim() == "@exit") // Hard-coded
+            {
+                return 0;
             }
 
             ConsoleWriteLine(
