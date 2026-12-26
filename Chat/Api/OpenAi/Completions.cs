@@ -231,9 +231,11 @@ internal class Completions : Base
                             var t = Tools.All.First(
                                         t => t.Name == toolCall.FunctionName);
 
-                            // Throws exception, if canceled.
+                            // May throws an exception, if user canceled.
                             string result = await t.GetResultAsync(
                                 toolCall.FunctionArguments.ToString(), ct);
+
+                            ct.ThrowIfCancellationRequested();
 
                             _msgs.Add(
                                 new ToolChatMessage(
