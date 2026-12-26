@@ -50,11 +50,22 @@ internal static class Program
     private static void OnCancelKeyPress(
         object? sender, ConsoleCancelEventArgs args)
     {
-        if(_cts is not null)
-        {
-            args.Cancel = true; // Prevents killing the process.
+        var cts = _cts; // May runs on another thread, so doing this (atomic).
 
-            _cts.Cancel();
+        if(cts is null)
+        {
+            return;
+        }
+
+        args.Cancel = true; // Prevents killing the process.
+
+        try
+        {
+            cts.Cancel();
+        }
+        catch(ObjectDisposedException)
+        {
+            // The request has just finihed.
         }
     }
 
