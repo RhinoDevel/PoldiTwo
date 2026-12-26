@@ -20,10 +20,10 @@
 using AngleSharp;
 using AngleSharp.Js;
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 // Tested:
@@ -157,11 +157,13 @@ return JSON.stringify(o);
     /// set/enabled, this method attempts to return the "main article" from the
     /// HTML, only (while returning links in Markdown format).
     /// </summary>
-    internal static async Task<string?> Get(string url, bool mainArticleIfHtml)
+    internal static async Task<string?> Get(
+        string url, bool mainArticleIfHtml, CancellationToken ct)
     {
         (string Content, string? ContentType)? resp;
 
-        resp = await Http.GetContentAsync(url);
+        // Throws an exception, if user canceled.
+        resp = await Http.GetContentAsync(url, ct);
         if(resp is null)
         {
             return null; // (called method logged on error)

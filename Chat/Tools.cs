@@ -41,14 +41,15 @@ internal static class Tools
                 "required": [ "query" ]
             }
             """,
-        GetResultAsync = async args =>
+        GetResultAsync = async (args, ct) =>
         {
             using JsonDocument o = JsonDocument.Parse(args);
             string query = o.RootElement.GetProperty("query").GetString()!;
 
             Log.Line($"web_search: \"{query}\"..");
 
-            string? result = await SearXng.GetJson(query);
+            // Throws an exception, if user canceled.
+            string? result = await SearXng.GetJson(query, ct);
 
             return result ?? "Search returned no results.";
         }
@@ -71,14 +72,15 @@ internal static class Tools
                 "required": [ "url" ]
             }
             """,
-        GetResultAsync = async args =>
+        GetResultAsync = async (args, ct) =>
         {
             using JsonDocument o = JsonDocument.Parse(args);
             string url = o.RootElement.GetProperty("url").GetString()!;
 
             Log.Line($"web_fetch: \"{url}\"..");
 
-            string? result = await Http2Article.Get(url, true);
+            // Throws an exception, if user canceled.
+            string? result = await Http2Article.Get(url, true, ct);
 
             return result ?? "Fetch returned no results.";
         }

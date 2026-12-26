@@ -23,6 +23,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using OpenAI.Chat;
 
@@ -75,10 +76,14 @@ internal class Completions : Base
         _totalTokenCount = 0;
     }
 
-    internal override async Task<Response?> SendAsync(string userPrompt)
+    internal override async Task<Response?> SendAsync(
+        string userPrompt, CancellationToken ct)
     {
         var trimmedUserPrompt = userPrompt.Trim();
         string? finalRespStr = null;
+
+        // For rollback in case of user cancel.
+        int beforeMsgCount = _msgs.Count;
 
         if(trimmedUserPrompt.Length == 0)
         {
@@ -87,187 +92,203 @@ internal class Completions : Base
 
         _msgs.Add(new UserChatMessage(trimmedUserPrompt.Trim()));
 
-        while(true) // Response retrieval and tool use loop.
+        try
         {
-            // Variables to hold retrieved data:
-            StringBuilder response = new();
-            Dictionary<int, (string Id, string Name, List<byte> Args)>
-                toolCalls = new(); // To collect streamed tool calls.
-            ChatFinishReason? finishReason = null;
-
-            bool exitLoop;
-            
-            await foreach ( // Get all data for current msg. history.
-                var complUpd
-                        // Throws exceptions (e.g., if no connection).
-                        in _client.CompleteChatStreamingAsync(_msgs, _options))
+            while(true) // Response retrieval and tool use loop.
             {
-                if(complUpd.FinishReason is not null)
-                {
-                    finishReason = complUpd.FinishReason;
-                }
+                // Variables to hold retrieved data:
+                StringBuilder response = new();
+                Dictionary<int, (string Id, string Name, List<byte> Args)>
+                    toolCalls = new(); // To collect streamed tool calls.
+                ChatFinishReason? finishReason = null;
 
-                if(complUpd.Usage is not null)
+                bool exitLoop;
+                
+                await foreach ( // Get all data for current msg. history.
+                    var complUpd
+                            // Throws exceptions (e.g., if no connection).
+                            in _client.CompleteChatStreamingAsync(
+                                _msgs, _options, ct))
                 {
-                    _totalTokenCount = complUpd.Usage.TotalTokenCount;
-
-                    // lastReasoningTokenCount =
-                    //     complUpd.Usage.OutputTokenDetails?.ReasoningTokenCount
-                    //         ?? 0;
-                }
-
-                foreach (var complUpdPart in complUpd.ContentUpdate)
-                {
-                    if(_p.OnCompletionUpdate != null)
+                    if(complUpd.FinishReason is not null)
                     {
-                        _p.OnCompletionUpdate(complUpdPart.Text);
+                        finishReason = complUpd.FinishReason;
                     }
-                    response.Append(complUpdPart.Text);
-                }
 
-                foreach (var toolUpd in complUpd.ToolCallUpdates)
-                {
-                    if (!toolCalls.TryGetValue(toolUpd.Index, out var call))
+                    if(complUpd.Usage is not null)
                     {
-                        call = (string.Empty, string.Empty, new());
+                        _totalTokenCount = complUpd.Usage.TotalTokenCount;
+
+                        // lastReasoningTokenCount =
+                        //     complUpd.Usage.OutputTokenDetails?.ReasoningTokenCount
+                        //         ?? 0;
+                    }
+
+                    foreach (var complUpdPart in complUpd.ContentUpdate)
+                    {
+                        if(_p.OnCompletionUpdate != null)
+                        {
+                            _p.OnCompletionUpdate(complUpdPart.Text);
+                        }
+                        response.Append(complUpdPart.Text);
+                    }
+
+                    foreach (var toolUpd in complUpd.ToolCallUpdates)
+                    {
+                        if (!toolCalls.TryGetValue(toolUpd.Index, out var call))
+                        {
+                            call = (string.Empty, string.Empty, new());
+                            toolCalls[toolUpd.Index] = call;
+                        }
+
+                        if (toolUpd.ToolCallId != null)
+                        {
+                            //Log.Line($"Received tool call ID: {toolUpd.ToolCallId}");
+                            call.Id = toolUpd.ToolCallId;
+                        }
+
+                        if (toolUpd.FunctionName != null)
+                        {
+                            //Log.Line($"Received function name: {toolUpd.FunctionName}");
+                            call.Name = toolUpd.FunctionName;
+                        }
+
+                        if (toolUpd.FunctionArgumentsUpdate != null)
+                        {
+                            //Log.Line($"Received function arguments.");
+                            call.Args.AddRange(
+                                toolUpd.FunctionArgumentsUpdate.ToArray());
+                        }
+
                         toolCalls[toolUpd.Index] = call;
                     }
 
-                    if (toolUpd.ToolCallId != null)
-                    {
-                        //Log.Line($"Received tool call ID: {toolUpd.ToolCallId}");
-                        call.Id = toolUpd.ToolCallId;
-                    }
-
-                    if (toolUpd.FunctionName != null)
-                    {
-                        //Log.Line($"Received function name: {toolUpd.FunctionName}");
-                        call.Name = toolUpd.FunctionName;
-                    }
-
-                    if (toolUpd.FunctionArgumentsUpdate != null)
-                    {
-                        //Log.Line($"Received function arguments.");
-                        call.Args.AddRange(
-                            toolUpd.FunctionArgumentsUpdate.ToArray());
-                    }
-
-                    toolCalls[toolUpd.Index] = call;
+                    // Not adding reasoning/thinking to chat history.
                 }
 
-                // Not adding reasoning/thinking to chat history.
-            }
+                // Prevent processing a partial resonse, if user canceled.
+                ct.ThrowIfCancellationRequested();
 
-            switch(finishReason) // Handle retrieved data.
-            {
-                case ChatFinishReason.Stop:
+                switch(finishReason) // Handle retrieved data.
                 {
-                    // Normal assistant response.
-                    Debug.Assert(toolCalls.Count == 0);
-                    
-                    finalRespStr = response.ToString();
+                    case ChatFinishReason.Stop:
+                    {
+                        // Normal assistant response.
+                        Debug.Assert(toolCalls.Count == 0);
+                        
+                        finalRespStr = response.ToString();
 
-                    Debug.Assert(!string.IsNullOrWhiteSpace(finalRespStr));
-                    
-                    _msgs.Add(new AssistantChatMessage(finalRespStr));
-                    exitLoop = true;
+                        Debug.Assert(!string.IsNullOrWhiteSpace(finalRespStr));
+                        
+                        _msgs.Add(new AssistantChatMessage(finalRespStr));
+                        exitLoop = true;
+                        break;
+                    }
+                    case ChatFinishReason.ToolCalls:
+                    {
+                        string respStr;
+                        List<ChatToolCall> calls = new();
+                        AssistantChatMessage callsMsg;
+
+                        // Reconstruct assistant tool-call message.
+                        foreach (var call in toolCalls.OrderBy(x => x.Key))
+                        {
+                            // No real error handling to throw an exception..
+                            if(call.Value.Id.Trim().Length == 0)
+                            {
+                                throw new Exception(
+                                    "Tool call without ID received!");
+                            }
+                            if(call.Value.Name.Trim().Length == 0)
+                            {
+                                throw new Exception(
+                                    $"Tool call (ID \"{call.Value.Id}\") without name received!");
+                            }
+                            //call.Value.Args
+
+                            Log.Line($"Tool call ID: \"{call.Value.Id}\", name: \"{call.Value.Name}\", arguments: \"{Encoding.UTF8.GetString(call.Value.Args.ToArray())}\"");
+
+                            calls.Add(
+                                ChatToolCall.CreateFunctionToolCall(
+                                    call.Value.Id,
+                                    call.Value.Name,
+                                    BinaryData.FromBytes(
+                                        call.Value.Args.ToArray())));
+                        }
+                        callsMsg = new AssistantChatMessage(calls);
+                        respStr = response.ToString();
+                        if(!string.IsNullOrWhiteSpace(respStr))
+                        {
+                            callsMsg.Content.Add(
+                                ChatMessageContentPart.CreateTextPart(respStr));
+                        }
+                        _msgs.Add(callsMsg);
+
+                        // Execute requested tool calls.
+                        foreach (var toolCall in calls)
+                        {
+                            // Throws exception, if unknown tool call name.
+                            var t = Tools.All.First(
+                                        t => t.Name == toolCall.FunctionName);
+
+                            // Throws exception, if canceled.
+                            string result = await t.GetResultAsync(
+                                toolCall.FunctionArguments.ToString(), ct);
+
+                            _msgs.Add(
+                                new ToolChatMessage(
+                                        toolCall.Id,
+                                        GetCutOffToolResult(result)));
+                        }
+
+                        // Let the LLM continue with the tool results.
+                        exitLoop = false;
+                        break;
+                    }
+
+                    case ChatFinishReason.Length:
+                    {
+                        throw new NotImplementedException(
+                            "Incomplete model output due to max. tokens parameter or token limit exceeded!");
+                    }
+                    case ChatFinishReason.ContentFilter:
+                    {
+                        throw new NotImplementedException(
+                            "Omitted content due to a content filter flag!");
+                    }
+                    case ChatFinishReason.FunctionCall:
+                    {
+                        throw new NotImplementedException(
+                            "\"Function calls\" are deprecated in favor of tool calls!");
+                    }
+
+                    default:
+                    {
+                        throw new NotImplementedException(
+                            $"Unsupported finish reason \"{finishReason}\" given!");
+                    }
+                }
+                if(exitLoop)
+                {
                     break;
                 }
-                case ChatFinishReason.ToolCalls:
-                {
-                    string respStr;
-                    List<ChatToolCall> calls = new();
-                    AssistantChatMessage callsMsg;
-
-                    // Reconstruct assistant tool-call message.
-                    foreach (var call in toolCalls.OrderBy(x => x.Key))
-                    {
-                        // No real error handling to throw an exception..
-                        if(call.Value.Id.Trim().Length == 0)
-                        {
-                            throw new Exception(
-                                "Tool call without ID received!");
-                        }
-                        if(call.Value.Name.Trim().Length == 0)
-                        {
-                            throw new Exception(
-                                $"Tool call (ID \"{call.Value.Id}\") without name received!");
-                        }
-                        //call.Value.Args
-
-                        Log.Line($"Tool call ID: \"{call.Value.Id}\", name: \"{call.Value.Name}\", arguments: \"{Encoding.UTF8.GetString(call.Value.Args.ToArray())}\"");
-
-                        calls.Add(
-                            ChatToolCall.CreateFunctionToolCall(
-                                call.Value.Id,
-                                call.Value.Name,
-                                BinaryData.FromBytes(
-                                    call.Value.Args.ToArray())));
-                    }
-                    callsMsg = new AssistantChatMessage(calls);
-                    respStr = response.ToString();
-                    if(!string.IsNullOrWhiteSpace(respStr))
-                    {
-                        callsMsg.Content.Add(
-                            ChatMessageContentPart.CreateTextPart(respStr));
-                    }
-                    _msgs.Add(callsMsg);
-
-                    // Execute requested tool calls.
-                    foreach (var toolCall in calls)
-                    {
-                        // Throws exception, if unknown tool call name.
-                        var t = Tools.All.First(
-                                    t => t.Name == toolCall.FunctionName);
-                        string result = await t.GetResultAsync(
-                            toolCall.FunctionArguments.ToString());
-
-                        _msgs.Add(
-                            new ToolChatMessage(
-                                    toolCall.Id, GetCutOffToolResult(result)));
-                    }
-
-                    // Let the LLM continue with the tool results.
-                    exitLoop = false;
-                    break;
-                }
-
-                case ChatFinishReason.Length:
-                {
-                    throw new NotImplementedException(
-                        "Incomplete model output due to max. tokens parameter or token limit exceeded!");
-                }
-                case ChatFinishReason.ContentFilter:
-                {
-                    throw new NotImplementedException(
-                        "Omitted content due to a content filter flag!");
-                }
-                case ChatFinishReason.FunctionCall:
-                {
-                    throw new NotImplementedException(
-                        "\"Function calls\" are deprecated in favor of tool calls!");
-                }
-
-                default:
-                {
-                    throw new NotImplementedException(
-                        $"Unsupported finish reason \"{finishReason}\" given!");
-                }
             }
-            if(exitLoop)
+
+            if(finalRespStr is null)
             {
-                break;
+                return null;
             }
+            return new Response
+            {
+                AssistantMsg = finalRespStr,
+                TotalTokenCount = _totalTokenCount
+            };
         }
-
-        if(finalRespStr is null)
+        catch
         {
-            return null;
+            // Rollback
+            _msgs.RemoveRange(beforeMsgCount, _msgs.Count - beforeMsgCount);
+            throw;
         }
-        return new Response
-        {
-            AssistantMsg = finalRespStr,
-            TotalTokenCount = _totalTokenCount
-        };
     }
 }

@@ -18,6 +18,7 @@
 // Marcel Timm, RhinoDevel, 2026dec22
 
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PoldiTwo.Chat;
@@ -26,7 +27,8 @@ internal static class Singleton
 {
     private static Api.Base? _api;
 
-    internal static async Task<Api.Response?> SendAsync(string userPrompt)
+    internal static async Task<Api.Response?> SendAsync(
+        string userPrompt, CancellationToken ct)
     {
         if(_api is null)
         {
@@ -35,7 +37,11 @@ internal static class Singleton
         
         try
         {
-            return await _api.SendAsync(userPrompt);
+            return await _api.SendAsync(userPrompt, ct);
+        }
+        catch(OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw; // Canceled by the user, let the caller handle it.
         }
         catch(Exception e)
         {

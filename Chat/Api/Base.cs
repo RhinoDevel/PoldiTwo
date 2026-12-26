@@ -18,6 +18,7 @@
 // Marcel Timm, RhinoDevel, 2026dec22
 
 using System.Diagnostics;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PoldiTwo.Chat.Api;
@@ -32,7 +33,8 @@ internal abstract class Base
         _p = new(p);
     }
 
-    internal abstract Task<Response?> SendAsync(string userPrompt);
+    internal abstract Task<Response?> SendAsync(
+        string userPrompt, CancellationToken ct);
 
     protected string GetCutOffToolResult(string result)
     {

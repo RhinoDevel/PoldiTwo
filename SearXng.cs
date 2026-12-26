@@ -18,6 +18,7 @@
 // Marcel Timm, RhinoDevel, 2026mar15
 
 using System.Net;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PoldiTwo
@@ -33,7 +34,8 @@ namespace PoldiTwo
 
         private const string _postfixSearch = "search?format=json&q=";
 
-        internal static async Task<string?> GetJson(string query)
+        internal static async Task<string?> GetJson(
+            string query, CancellationToken ct)
         {
             string searchUrl;
             string? jsonSearch;
@@ -51,7 +53,8 @@ namespace PoldiTwo
             searchUrl =
                 $"{_baseUrl}{_postfixSearch}{WebUtility.UrlEncode(query)}";
 
-            jsonSearch = await Http.GetStrAsync(searchUrl);
+            // Throws an exception, if user canceled.
+            jsonSearch = await Http.GetStrAsync(searchUrl, ct);
             if (jsonSearch is null)
             {
                 return null; // (called method logs on error)

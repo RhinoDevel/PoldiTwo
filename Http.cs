@@ -19,6 +19,7 @@
 
 using System;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PoldiTwo
@@ -59,11 +60,12 @@ namespace PoldiTwo
         }
 
         internal static async Task<(string Content, string? ContentType)?>
-            GetContentAsync(string url)
+            GetContentAsync(string url, CancellationToken ct)
         {
             try
             {
-                using HttpResponseMessage response = await _client.GetAsync(url);
+                using HttpResponseMessage response = await _client.GetAsync(
+                    url, ct);
                 string content;
                 string? contentType;
 
@@ -75,6 +77,10 @@ namespace PoldiTwo
 
                 return (content, contentType);
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw; // Let the caller handle the cancelation.
+            }
             catch (Exception e)
             {
                 Log.Line($"Error: Request to URL \"{url}\" failed with exception (msg.: \"{e.Message}\")!");
@@ -82,11 +88,12 @@ namespace PoldiTwo
             }
         }
 
-        internal static async Task<string?> GetStrAsync(string url)
+        internal static async Task<string?> GetStrAsync(
+            string url, CancellationToken ct)
         {
-            var result = await GetContentAsync(url);
+            var result = await GetContentAsync(url, ct);
 
-            if(result == null)
+            if(result is null)
             {
                 return null; // (called method logs on error)
             }

@@ -19,12 +19,15 @@
 
 using System;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 namespace PoldiTwo;
 
 internal static class Program
 {
-    internal static void ConsoleWrite(
+    private static CancellationTokenSource? _cts = null;
+
+    private static void ConsoleWrite(
         string text, ConsoleColor foregroundColor, ConsoleColor backgroundColor)
     {
         var fg = Console.ForegroundColor;
@@ -37,11 +40,22 @@ internal static class Program
         Console.BackgroundColor = bg;
     }
 
-    internal static void ConsoleWriteLine(
+    private static void ConsoleWriteLine(
         string text, ConsoleColor foregroundColor, ConsoleColor backgroundColor)
     {
         ConsoleWrite(text, foregroundColor, backgroundColor);
         Console.WriteLine();
+    }
+
+    private static void OnCancelKeyPress(
+        object? sender, ConsoleCancelEventArgs args)
+    {
+        if(_cts is not null)
+        {
+            args.Cancel = true; // Prevents killing the process.
+
+            _cts.Cancel();
+        }
     }
 
     internal static async Task<int> Main()
@@ -64,6 +78,8 @@ internal static class Program
             });
 
         Console.OutputEncoding = Encoding.UTF8;
+
+        Console.CancelKeyPress += OnCancelKeyPress;
 
         while(true) // Conversation loop.
         {
@@ -88,7 +104,23 @@ internal static class Program
             ConsoleWriteLine(
                 "[ASSISTANT]", ConsoleColor.White, ConsoleColor.Blue);
 
-            response = await Chat.Singleton.SendAsync(userPrompt);
+            _cts = new CancellationTokenSource();
+            try
+            {
+                response = await Chat.Singleton.SendAsync(
+                    userPrompt, _cts.Token);
+            }
+            catch(OperationCanceledException)
+            {
+                Console.WriteLine("*** CANCELED ***"); // TODO: Improve!
+                continue;
+            }
+            finally
+            {
+                _cts.Dispose();
+                _cts = null;
+            }
+
             if(response is null)
             {
                 Log.Line("Error: Failed to get response! Exiting..");

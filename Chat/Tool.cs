@@ -18,6 +18,7 @@
 // Marcel Timm, RhinoDevel, 2026dec22
 
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PoldiTwo.Chat;
@@ -35,5 +36,6 @@ internal class Tool
     /// <remarks>
     /// Returns result, retrieves tool call function arguments.
     /// </remarks>
-    internal required Func<string, Task<string>> GetResultAsync { get; set; }
+    internal required Func<string, CancellationToken, Task<string>>
+        GetResultAsync { get; set; }
 }
