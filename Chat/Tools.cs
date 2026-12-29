@@ -80,7 +80,7 @@ internal static class Tools
             result = await SearXng.GetJson(query, ct);
             if(result == null)
             {
-                return "Error: Search failed!";
+                return "Error: Web search failed!";
             }
             return result;
         }
@@ -105,15 +105,45 @@ internal static class Tools
             """,
         GetResultAsync = async (args, ct) =>
         {
-            using JsonDocument o = JsonDocument.Parse(args);
-            string url = o.RootElement.GetProperty("url").GetString()!;
+            JsonDocument o;
+            string? url;
+            string? result;
+
+            try
+            {
+                o = JsonDocument.Parse(args);
+            }
+            catch(Exception e)
+            {
+                Log.Line($"Failed to parse arguments as JSON with exception msg. \"{e.Message}\"!");
+                return "Error: Failed to parse tool call arguments as valid JSON!";
+            }
+            using(o)
+            {
+                try
+                {
+                    url = o.RootElement.GetProperty("url").GetString();
+                }
+                catch(Exception e)
+                {
+                    Log.Line($"Failed to parse \"url\" property's value with exception msg. \"{e.Message}\"!");
+                    return "Error: Failed to parse \"url\" property's value from given tool call arguments!";
+                }
+                if(string.IsNullOrWhiteSpace(url))
+                {
+                    return "Error: \"url\" property's value from given tool call arguments must be a non-empty string!";
+                }
+            }
 
             Log.Line($"web_fetch: \"{url}\"..");
 
             // Throws an exception, if user canceled.
-            string? result = await Http2Article.Get(url, true, ct);
-
-            return result ?? "Fetch returned no results.";
+            result = await Http2Article.Get(url, true, ct);
+            if(result == null)
+            {
+                return "Error: Web fetch failed!";
+            }
+            return result;
         }
     };
 
