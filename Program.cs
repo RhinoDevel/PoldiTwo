@@ -18,6 +18,7 @@
 // Marcel Timm, RhinoDevel, 2026dec17
 
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -72,6 +73,7 @@ internal static class Program
     internal static async Task<int> Main()
     {
         int totalTokenCount = 0;
+        List<Chat.Msg> msgs = new();
 
         Chat.Singleton.ReInit(
             new Chat.Params
@@ -107,10 +109,20 @@ internal static class Program
             {
                 continue;
             }
-            if(userPrompt.Trim() == "@exit") // Hard-coded
+            userPrompt = userPrompt.Trim();
+            if(userPrompt == "@exit") // Hard-coded
             {
                 return 0;
             }
+
+            msgs.Add(
+                new Chat.Msg
+                {
+                    Type = Chat.MsgType.User,
+                    Content = userPrompt,
+                    ToolCallId = null,
+                    ToolCalls = null
+                });
 
             ConsoleWriteLine(
                 "[ASSISTANT]", ConsoleColor.White, ConsoleColor.Blue);
@@ -119,7 +131,7 @@ internal static class Program
             try
             {
                 response = await Chat.Singleton.SendAsync(
-                    userPrompt, _cts.Token);
+                    msgs, _cts.Token);
             }
             catch(OperationCanceledException)
             {

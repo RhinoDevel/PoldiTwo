@@ -17,6 +17,7 @@
 
 // Marcel Timm, RhinoDevel, 2026dec22
 
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,15 +28,9 @@ internal abstract class Base
 {
     protected Params _p;
 
-    internal Base(Params p)
-    {
-        Debug.Assert(p.IsValid()); // Must have been verified before.
-        _p = new(p);
-    }
-
-    internal abstract Task<Response?> SendAsync(
-        string userPrompt, CancellationToken ct);
-
+    /// <remarks>
+    /// Only cuts of tool result, if longer than maximum tool result length.
+    /// </remarks>
     protected string GetCutOffToolResult(string result)
     {
         string buf;
@@ -51,4 +46,13 @@ internal abstract class Base
         Debug.Assert(buf.Length == _p.MaxToolResultLen);
         return buf;
     }
+
+    internal Base(Params p)
+    {
+        Debug.Assert(p.IsValid()); // Must have been verified before.
+        _p = new(p);
+    }
+
+    internal abstract Task<Response?> SendAsync(
+        List<Msg> msgs, CancellationToken ct);
 }

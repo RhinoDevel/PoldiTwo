@@ -33,8 +33,6 @@ internal class Completions : Base
 {
     private ChatClient _client;
     private ChatCompletionOptions _options;
-    private List<ChatMessage> _msgs;
-    private int _totalTokenCount;
 
     private static ChatTool CreateChatTool(Tool tool)
     {
@@ -48,6 +46,88 @@ internal class Completions : Base
     private static List<ChatTool> CreateChatTools()
     {
         return Tools.All.Select(CreateChatTool).ToList();
+    }
+
+    /// <summary>
+    /// Creates a version of the given message history in the format that the
+    /// Completion API supports.
+    /// </summary>
+    private static List<ChatMessage> CreateComplMsgs(List<Msg> msgs)
+    {
+        List<ChatMessage> retVal = new();
+
+        foreach(var msg in msgs)
+        {
+            switch(msg.Type)
+            {
+                case MsgType.System:
+                {
+                    retVal.Add(new SystemChatMessage(msg.Content));
+                    break;
+                }
+                case MsgType.User:
+                {
+                    retVal.Add(new UserChatMessage(msg.Content));
+                    break;
+                }
+                case MsgType.Assistant:
+                {
+                    List<ChatToolCall> calls;
+                    AssistantChatMessage complMsg;
+
+                    if(msg.ToolCalls == null)
+                    {
+                        // This is an assistant msg. w/o tool calls.
+                        retVal.Add(new AssistantChatMessage(msg.Content));
+                        break;
+                    }
+
+                    // This is an assistant msg. with tool calls.
+                    Debug.Assert(0 < msg.ToolCalls.Count);
+
+                    calls = new();
+                    foreach(var toolCall in msg.ToolCalls)
+                    {
+                        Debug.Assert(0 < toolCall.Id.Trim().Length);
+                        Debug.Assert(0 < toolCall.Name.Trim().Length);
+                        //toolCall.Args
+
+                        calls.Add(
+                            ChatToolCall.CreateFunctionToolCall(
+                                toolCall.Id,
+                                toolCall.Name,
+                                BinaryData.FromString(toolCall.Args)));
+                    }
+
+                    complMsg = new AssistantChatMessage(calls);
+                    if(msg.Content != null)
+                    {
+                        Debug.Assert(0 < msg.Content.Trim().Length);
+                        complMsg.Content.Add(
+                            ChatMessageContentPart.CreateTextPart(msg.Content));
+                    }
+                    retVal.Add(complMsg);
+                    break;
+                }
+                case MsgType.Tool:
+                {
+                    Debug.Assert(!string.IsNullOrWhiteSpace(msg.ToolCallId));
+                    
+                    // If max. length changes, we do NOT care, here..
+                    //Debug.Assert(msg.Content.Length <= _p.MaxToolResultLen);
+                    retVal.Add(
+                        new ToolChatMessage(msg.ToolCallId, msg.Content));
+                    break;
+                }
+
+                default:
+                {
+                    Debug.Assert(false); // Must not get here.
+                    throw new NotSupportedException("Unsupported msg. type!");
+                }
+            }
+        }
+        return retVal;
     }
 
     internal Completions(Params p) : base(p)
@@ -70,27 +150,16 @@ internal class Completions : Base
         {
             _options.Tools.Add(tool);
         }
-
-        _msgs = new();
-
-        _totalTokenCount = 0;
     }
 
     internal override async Task<Response?> SendAsync(
-        string userPrompt, CancellationToken ct)
+        List<Msg> msgs, CancellationToken ct)
     {
-        var trimmedUserPrompt = userPrompt.Trim();
         string? finalRespStr = null;
 
-        // For rollback in case of user cancel.
-        int beforeMsgCount = _msgs.Count;
-
-        if(trimmedUserPrompt.Length == 0)
-        {
-            return null;
-        }
-
-        _msgs.Add(new UserChatMessage(trimmedUserPrompt.Trim()));
+        var complMsgs = CreateComplMsgs(msgs);
+        int totalTokenCount = 0;
+        List<Msg> newMsgs = new();
 
         try
         {
@@ -108,7 +177,7 @@ internal class Completions : Base
                     var complUpd
                             // Throws exceptions (e.g., if no connection).
                             in _client.CompleteChatStreamingAsync(
-                                _msgs, _options, ct))
+                                complMsgs, _options, ct))
                 {
                     if(complUpd.FinishReason is not null)
                     {
@@ -117,7 +186,7 @@ internal class Completions : Base
 
                     if(complUpd.Usage is not null)
                     {
-                        _totalTokenCount = complUpd.Usage.TotalTokenCount;
+                        totalTokenCount = complUpd.Usage.TotalTokenCount;
 
                         // lastReasoningTokenCount =
                         //     complUpd.Usage.OutputTokenDetails?.ReasoningTokenCount
@@ -180,7 +249,15 @@ internal class Completions : Base
 
                         Debug.Assert(!string.IsNullOrWhiteSpace(finalRespStr));
                         
-                        _msgs.Add(new AssistantChatMessage(finalRespStr));
+                        complMsgs.Add(new AssistantChatMessage(finalRespStr));
+                        newMsgs.Add(
+                            new Msg
+                            {
+                                Type = MsgType.Assistant,
+                                Content = finalRespStr,
+                                ToolCallId = null,
+                                ToolCalls = null
+                            });
                         exitLoop = true;
                         break;
                     }
@@ -188,11 +265,16 @@ internal class Completions : Base
                     {
                         string respStr;
                         List<ChatToolCall> calls = new();
+                        List<ToolCall> msgToolCalls = new();
                         AssistantChatMessage callsMsg;
+                        Msg newMsg;
 
                         // Reconstruct assistant tool-call message.
                         foreach (var call in toolCalls.OrderBy(x => x.Key))
                         {
+                            byte[] argsArr;
+                            ToolCall msgToolCall;
+
                             // No real error handling to throw an exception..
                             if(call.Value.Id.Trim().Length == 0)
                             {
@@ -206,23 +288,43 @@ internal class Completions : Base
                             }
                             //call.Value.Args
 
-                            Log.Line($"Tool call ID: \"{call.Value.Id}\", name: \"{call.Value.Name}\", arguments: \"{Encoding.UTF8.GetString(call.Value.Args.ToArray())}\"");
+                            argsArr = call.Value.Args.ToArray();
+
+                            Log.Line($"Tool call ID: \"{call.Value.Id}\", name: \"{call.Value.Name}\", arguments: \"{Encoding.UTF8.GetString(argsArr)}\"");
+
+                            msgToolCall = new ToolCall
+                                {
+                                    Id = call.Value.Id,
+                                    Name = call.Value.Name,
+                                    Args = Encoding.UTF8.GetString(argsArr)
+                                };
+                            msgToolCalls.Add(msgToolCall);
 
                             calls.Add(
                                 ChatToolCall.CreateFunctionToolCall(
-                                    call.Value.Id,
-                                    call.Value.Name,
-                                    BinaryData.FromBytes(
-                                        call.Value.Args.ToArray())));
+                                    msgToolCall.Id,
+                                    msgToolCall.Name,
+                                    BinaryData.FromString(msgToolCall.Args)));
                         }
+                        newMsg = new Msg
+                            {
+                                Type = MsgType.Assistant,
+                                Content = null, // Maybe filled below.
+                                ToolCallId = null,
+                                ToolCalls = msgToolCalls
+                            };
                         callsMsg = new AssistantChatMessage(calls);
                         respStr = response.ToString();
-                        if(!string.IsNullOrWhiteSpace(respStr))
+                        if(0 < respStr.Trim().Length)
                         {
+                            Debug.Assert(newMsg.Content == null);
+                            newMsg.Content = respStr;
+
                             callsMsg.Content.Add(
                                 ChatMessageContentPart.CreateTextPart(respStr));
                         }
-                        _msgs.Add(callsMsg);
+                        newMsgs.Add(newMsg);
+                        complMsgs.Add(callsMsg);
 
                         // Execute requested tool calls.
                         foreach (var toolCall in calls)
@@ -235,12 +337,24 @@ internal class Completions : Base
                             string result = await t.GetResultAsync(
                                 toolCall.FunctionArguments.ToString(), ct);
 
+                            Msg newToolCallMsg;
+
                             ct.ThrowIfCancellationRequested();
 
-                            _msgs.Add(
+                            newToolCallMsg = new Msg
+                                {
+                                   Type = MsgType.Tool,
+                                   Content = GetCutOffToolResult(result),
+                                   ToolCallId = toolCall.Id,
+                                   ToolCalls = null
+                                };
+                            newMsgs.Add(newToolCallMsg);
+
+                            complMsgs.Add(
                                 new ToolChatMessage(
-                                        toolCall.Id,
-                                        GetCutOffToolResult(result)));
+                                    newToolCallMsg.ToolCallId,
+                                    newToolCallMsg.Content));
+                            
                         }
 
                         // Let the LLM continue with the tool results.
@@ -280,16 +394,17 @@ internal class Completions : Base
             {
                 return null;
             }
+
+            msgs.AddRange(newMsgs);
+
             return new Response
             {
                 AssistantMsg = finalRespStr,
-                TotalTokenCount = _totalTokenCount
+                TotalTokenCount = totalTokenCount
             };
         }
         catch
         {
-            // Rollback
-            _msgs.RemoveRange(beforeMsgCount, _msgs.Count - beforeMsgCount);
             throw;
         }
     }

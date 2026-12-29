@@ -18,6 +18,7 @@
 // Marcel Timm, RhinoDevel, 2026dec22
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -28,7 +29,7 @@ internal static class Singleton
     private static Api.Base? _api;
 
     internal static async Task<Api.Response?> SendAsync(
-        string userPrompt, CancellationToken ct)
+        List<Msg> msgs, CancellationToken ct)
     {
         if(_api is null)
         {
@@ -37,7 +38,7 @@ internal static class Singleton
         
         try
         {
-            return await _api.SendAsync(userPrompt, ct);
+            return await _api.SendAsync(msgs, ct);
         }
         catch(OperationCanceledException) when (ct.IsCancellationRequested)
         {
