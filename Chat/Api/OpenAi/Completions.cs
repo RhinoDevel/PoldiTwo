@@ -327,15 +327,21 @@ internal class Completions : Base
                     // Execute requested tool calls.
                     foreach (var toolCall in calls)
                     {
-                        // Throws exception, if unknown tool call name.
-                        var t = Tools.All.First(
+                        var t = Tools.All.FirstOrDefault(
                                     t => t.Name == toolCall.FunctionName);
-
-                        // May throw an exception, if user canceled.
-                        string result = await t.GetResultAsync(
-                            toolCall.FunctionArguments.ToString(), ct);
-
+                        string result;
                         Msg newToolCallMsg;
+
+                        if(t == default)
+                        {
+                            result = $"Error: There is no tool named \"{toolCall.FunctionName}\"!";
+                        }
+                        else
+                        {
+                            // May throw an exception, if user canceled.
+                            result = await t.GetResultAsync(
+                                toolCall.FunctionArguments.ToString(), ct);   
+                        }
 
                         ct.ThrowIfCancellationRequested();
 
