@@ -137,6 +137,7 @@ internal static class Program
             {
                 ConsoleWriteLine(
                     "USER CANCELED", ConsoleColor.White, ConsoleColor.Red);
+                msgs.RemoveAt(msgs.Count - 1); // The unanswered user message.
                 continue;
             }
             finally
