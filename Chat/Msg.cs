@@ -23,7 +23,7 @@ namespace PoldiTwo.Chat
 {
     internal class Msg
     {
-        internal MsgType Type { get; set; } = MsgType.System; // Wrong..
+        internal required MsgType Type { get; set; }
 
         /// <remarks>
         /// May be null, if <see cref="Type"/> is
