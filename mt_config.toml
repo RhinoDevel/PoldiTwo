@@ -19,9 +19,9 @@ timeout = 10 # Seconds, used by HTTP client.
 
 # How to access the LLM via OpenAI-compatible HTTP API.
 [openai]
-model = "Qwen4-35B-A3B" # Name of the LLM to use (must be offered by server).
+model = "Qwen4-35B-A3B" #"gemma-4-E4B-it-Q5_K_M" # Name of the LLM to use (must be offered by server).
 apiKeyCredential = "dummy"
-url = "http://192.168.178.94:8080/v1"
+url = "http://192.168.178.94:8080/v1" #"http://127.0.0.1:9931/v1"
 
 # Internet search module and interface setting.
 [www]
