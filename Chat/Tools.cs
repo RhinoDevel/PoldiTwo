@@ -17,6 +17,7 @@
 
 // Marcel Timm, RhinoDevel, 2026dec22
 
+using System;
 using System.Collections.Generic;
 using System.Text.Json;
 
@@ -43,15 +44,45 @@ internal static class Tools
             """,
         GetResultAsync = async (args, ct) =>
         {
-            using JsonDocument o = JsonDocument.Parse(args);
-            string query = o.RootElement.GetProperty("query").GetString()!;
+            JsonDocument o;
+            string? query;
+            string? result;
+
+            try
+            {
+                o = JsonDocument.Parse(args);
+            }
+            catch(Exception e)
+            {
+                Log.Line($"Failed to parse arguments as JSON with exception msg. \"{e.Message}\"!");
+                return "Error: Failed to parse tool call arguments as valid JSON!";
+            }
+            using(o)
+            {
+                try
+                {
+                    query = o.RootElement.GetProperty("query").GetString();
+                }
+                catch(Exception e)
+                {
+                    Log.Line($"Failed to parse \"query\" property's value with exception msg. \"{e.Message}\"!");
+                    return "Error: Failed to parse \"query\" property's value from given tool call arguments!";
+                }
+                if(string.IsNullOrWhiteSpace(query))
+                {
+                    return "Error: \"query\" property's value from given tool call arguments must be a non-empty string!";
+                }
+            }
 
             Log.Line($"web_search: \"{query}\"..");
 
             // Throws an exception, if user canceled.
-            string? result = await SearXng.GetJson(query, ct);
-
-            return result ?? "Search returned no results.";
+            result = await SearXng.GetJson(query, ct);
+            if(result == null)
+            {
+                return "Error: Search failed!";
+            }
+            return result;
         }
     };
 
