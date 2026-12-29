@@ -161,7 +161,7 @@ internal class Completions : Base
         int totalTokenCount = 0;
         List<Msg> newMsgs = new();
 
-        while(true) // Response retrieval and tool use loop.
+        while(true) // Response retrieval and tool use loop. // TODO: Add a limit!
         {
             // Variables to hold retrieved data:
             StringBuilder response = new();
