@@ -159,6 +159,7 @@ internal class Completions : Base
 
         var complMsgs = CreateComplMsgs(msgs);
         int totalTokenCount = 0;
+        int lastReasoningTokenCount = 0;
         List<Msg> newMsgs = new();
 
         while(true) // Response retrieval and tool use loop. // TODO: Add a limit!
@@ -186,9 +187,11 @@ internal class Completions : Base
                 {
                     totalTokenCount = complUpd.Usage.TotalTokenCount;
 
-                    // lastReasoningTokenCount =
-                    //     complUpd.Usage.OutputTokenDetails?.ReasoningTokenCount
-                    //         ?? 0;
+                    if(complUpd.Usage.OutputTokenDetails != null)
+                    {
+                        lastReasoningTokenCount =
+                            complUpd.Usage.OutputTokenDetails.ReasoningTokenCount;
+                    }
                 }
 
                 foreach (var complUpdPart in complUpd.ContentUpdate)
@@ -404,7 +407,8 @@ internal class Completions : Base
         return new Response
         {
             AssistantMsg = finalRespStr,
-            TotalTokenCount = totalTokenCount
+            TotalTokenCount = totalTokenCount,
+            LastReasoningTokenCount = lastReasoningTokenCount
         };
     }
 }

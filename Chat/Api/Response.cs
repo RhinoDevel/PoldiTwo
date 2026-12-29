@@ -23,4 +23,10 @@ internal class Response
 {
     internal string AssistantMsg { get; set; } = string.Empty;
     internal int TotalTokenCount { get; set; }
+
+    /// <remarks>
+    /// Will be set to 0 for non-reasoning inference OR, if the inference server
+    /// does not return the reasoning token count at all.
+    /// </remarks>
+    internal int LastReasoningTokenCount { get; set; }
 }

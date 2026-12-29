@@ -73,6 +73,7 @@ internal static class Program
     internal static async Task<int> Main()
     {
         int totalTokenCount = 0;
+        int lastReasoningTokenCount = 0;
         List<Chat.Msg> msgs = new();
 
         Chat.Singleton.ReInit(
@@ -86,7 +87,7 @@ internal static class Program
                     Model = C.D<string>("openai:model"),
                     ApiKeyCredential = C.D<string>("openai:apiKeyCredential"),
                     Url = C.D<string>("openai:url"),
-                    OnCompletionUpdate = (text) => Console.Write(text)
+                    OnCompletionUpdate = text => Console.Write(text)
                 }
             });
 
@@ -100,7 +101,7 @@ internal static class Program
             Chat.Api.Response? response;
 
             ConsoleWriteLine(
-                $"[USER] (token count: {totalTokenCount})",
+                $"[USER] (last reasoning tokens: {lastReasoningTokenCount}, non-reasoning total tokens: {totalTokenCount - lastReasoningTokenCount})",
                 ConsoleColor.White,
                 ConsoleColor.Green);
             userPrompt = Console.ReadLine();
@@ -152,6 +153,7 @@ internal static class Program
                 return -1;
             }
             totalTokenCount = response.TotalTokenCount;
+            lastReasoningTokenCount = response.LastReasoningTokenCount;
 
             Console.WriteLine();
         }
