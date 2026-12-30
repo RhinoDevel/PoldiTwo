@@ -18,7 +18,6 @@
 // Marcel Timm, RhinoDevel, 2026dec17
 
 using System;
-using System.Collections.Generic;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -74,20 +73,23 @@ internal static class Program
     {
         int totalTokenCount = 0;
         int lastReasoningTokenCount = 0;
-        List<Inference.Msg> msgs = new();
 
-        Inference.Singleton.ReInit(
-            new Inference.Params
+        Chat.Singleton.ReInit(
+            new Chat.Params
             {
-                Type = Inference.ApiType.OpenAiCompletions,
-                ApiParams = new Inference.Api.Params
+                InferenceParams = new Inference.Params
                 {
-                    CutOffMarker = C.D<string>("global:toolCutOffMarker"),
-                    MaxToolResultLen = C.D<int>("global:maxToolResultLen"),
-                    Model = C.D<string>("openai:model"),
-                    ApiKeyCredential = C.D<string>("openai:apiKeyCredential"),
-                    Url = C.D<string>("openai:url"),
-                    OnCompletionUpdate = text => Console.Write(text)
+                    Type = Inference.ApiType.OpenAiCompletions,
+                    ApiParams = new Inference.Api.Params
+                    {
+                        CutOffMarker = C.D<string>("global:toolCutOffMarker"),
+                        MaxToolResultLen = C.D<int>("global:maxToolResultLen"),
+                        Model = C.D<string>("openai:model"),
+                        ApiKeyCredential = C.D<string>(
+                            "openai:apiKeyCredential"),
+                        Url = C.D<string>("openai:url"),
+                        OnCompletionUpdate = text => Console.Write(text)
+                    }
                 }
             });
 
@@ -116,29 +118,19 @@ internal static class Program
                 return 0;
             }
 
-            msgs.Add(
-                new Inference.Msg
-                {
-                    Type = Inference.MsgType.User,
-                    Content = userPrompt,
-                    ToolCallId = null,
-                    ToolCalls = null
-                });
-
             ConsoleWriteLine(
                 "[ASSISTANT]", ConsoleColor.White, ConsoleColor.Blue);
 
             _cts = new CancellationTokenSource();
             try
             {
-                response = await Inference.Singleton.SendAsync(
-                    msgs, _cts.Token);
+                response = await Chat.Singleton.SendAsync(
+                    userPrompt, _cts.Token);
             }
             catch(OperationCanceledException)
             {
                 ConsoleWriteLine(
                     "USER CANCELED", ConsoleColor.White, ConsoleColor.Red);
-                msgs.RemoveAt(msgs.Count - 1); // The unanswered user message.
                 continue;
             }
             finally
