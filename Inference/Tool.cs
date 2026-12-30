@@ -18,25 +18,24 @@
 // Marcel Timm, RhinoDevel, 2026dec22
 
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 
-namespace PoldiTwo.Chat;
+namespace PoldiTwo.Inference;
 
-internal class Params
+internal class Tool
 {
-    internal ApiType Type { get; set; } = ApiType.Invalid;
-    internal Api.Params ApiParams { get; set; } = new();
+    internal string Name { get; set; } = string.Empty;
+    internal string Description { get; set; } = string.Empty;
 
-    internal bool IsValid()
-    {
-        if(!Enum.IsDefined(Type) || Type == ApiType.Invalid)
-        {
-            return false;
-        }
-        if(!ApiParams.IsValid())
-        {
-            return false;
-        }
+    /// <remarks>
+    /// Is a JSON string.
+    /// </remarks>
+    internal string Parameters { get; set; } = string.Empty;
 
-        return true;
-    }
+    /// <remarks>
+    /// Returns result, retrieves tool call function arguments.
+    /// </remarks>
+    internal required Func<string, CancellationToken, Task<string>>
+        GetResultAsync { get; set; }
 }

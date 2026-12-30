@@ -1,4 +1,4 @@
-﻿
+
 //    P.O.L.D.I. 2 - Private Offline Local Digital Intelligence Two
 //    Copyright (C) 2026  Marcel Timm, RhinoDevel
 //
@@ -15,15 +15,18 @@
 //    You should have received a copy of the GNU General Public License
 //    along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Marcel Timm, RhinoDevel, 2025nov17
+// Marcel Timm, RhinoDevel, 2026dec22
 
-namespace PoldiTwo.Chat
+namespace PoldiTwo.Inference.Api;
+
+internal class Response
 {
-    internal enum MsgType
-    {
-        System = 0,
-        User = 1,
-        Assistant = 2,
-        Tool = 3
-    }
+    internal string AssistantMsg { get; set; } = string.Empty;
+    internal int TotalTokenCount { get; set; }
+
+    /// <remarks>
+    /// Will be set to 0 for non-reasoning inference OR, if the inference server
+    /// does not return the reasoning token count at all.
+    /// </remarks>
+    internal int LastReasoningTokenCount { get; set; }
 }

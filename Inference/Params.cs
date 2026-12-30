@@ -17,16 +17,26 @@
 
 // Marcel Timm, RhinoDevel, 2026dec22
 
-namespace PoldiTwo.Chat.Api;
+using System;
 
-internal class Response
+namespace PoldiTwo.Inference;
+
+internal class Params
 {
-    internal string AssistantMsg { get; set; } = string.Empty;
-    internal int TotalTokenCount { get; set; }
+    internal ApiType Type { get; set; } = ApiType.Invalid;
+    internal Api.Params ApiParams { get; set; } = new();
 
-    /// <remarks>
-    /// Will be set to 0 for non-reasoning inference OR, if the inference server
-    /// does not return the reasoning token count at all.
-    /// </remarks>
-    internal int LastReasoningTokenCount { get; set; }
+    internal bool IsValid()
+    {
+        if(!Enum.IsDefined(Type) || Type == ApiType.Invalid)
+        {
+            return false;
+        }
+        if(!ApiParams.IsValid())
+        {
+            return false;
+        }
+
+        return true;
+    }
 }

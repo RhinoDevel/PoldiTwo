@@ -22,12 +22,17 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace PoldiTwo.Chat;
+namespace PoldiTwo.Inference;
 
 internal static class Singleton
 {
     private static Api.Base? _api;
 
+    /// <remarks>
+    /// Won't add any msgs. to <paramref name="msgs"/>, if canceled by user via
+    /// <paramref name="ct"/>. Otherwise adds new msgs. to the end of
+    /// <paramref name="msgs"/>.
+    /// </remarks>
     internal static async Task<Api.Response?> SendAsync(
         List<Msg> msgs, CancellationToken ct)
     {

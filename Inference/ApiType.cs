@@ -17,25 +17,11 @@
 
 // Marcel Timm, RhinoDevel, 2026dec22
 
-using System;
-using System.Threading;
-using System.Threading.Tasks;
+namespace PoldiTwo.Inference;
 
-namespace PoldiTwo.Chat;
-
-internal class Tool
+internal enum ApiType
 {
-    internal string Name { get; set; } = string.Empty;
-    internal string Description { get; set; } = string.Empty;
-
-    /// <remarks>
-    /// Is a JSON string.
-    /// </remarks>
-    internal string Parameters { get; set; } = string.Empty;
-
-    /// <remarks>
-    /// Returns result, retrieves tool call function arguments.
-    /// </remarks>
-    internal required Func<string, CancellationToken, Task<string>>
-        GetResultAsync { get; set; }
+    Invalid = 0,
+    OpenAiCompletions = 1
+    // Add more, when available.
 }

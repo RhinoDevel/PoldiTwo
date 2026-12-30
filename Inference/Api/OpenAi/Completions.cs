@@ -27,7 +27,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using OpenAI.Chat;
 
-namespace PoldiTwo.Chat.Api.OpenAi;
+namespace PoldiTwo.Inference.Api.OpenAi;
 
 internal class Completions : Base
 {

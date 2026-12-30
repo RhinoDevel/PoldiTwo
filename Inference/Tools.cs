@@ -21,7 +21,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 
-namespace PoldiTwo.Chat;
+namespace PoldiTwo.Inference;
 
 internal static class Tools
 {

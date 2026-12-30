@@ -74,13 +74,13 @@ internal static class Program
     {
         int totalTokenCount = 0;
         int lastReasoningTokenCount = 0;
-        List<Chat.Msg> msgs = new();
+        List<Inference.Msg> msgs = new();
 
-        Chat.Singleton.ReInit(
-            new Chat.Params
+        Inference.Singleton.ReInit(
+            new Inference.Params
             {
-                Type = Chat.ApiType.OpenAiCompletions,
-                ApiParams = new Chat.Api.Params
+                Type = Inference.ApiType.OpenAiCompletions,
+                ApiParams = new Inference.Api.Params
                 {
                     CutOffMarker = C.D<string>("global:toolCutOffMarker"),
                     MaxToolResultLen = C.D<int>("global:maxToolResultLen"),
@@ -98,7 +98,7 @@ internal static class Program
         while(true) // Conversation loop.
         {
             string? userPrompt;
-            Chat.Api.Response? response;
+            Inference.Api.Response? response;
 
             ConsoleWriteLine(
                 $"[USER] (last reasoning tokens: {lastReasoningTokenCount}, non-reasoning total tokens: {totalTokenCount - lastReasoningTokenCount})",
@@ -117,9 +117,9 @@ internal static class Program
             }
 
             msgs.Add(
-                new Chat.Msg
+                new Inference.Msg
                 {
-                    Type = Chat.MsgType.User,
+                    Type = Inference.MsgType.User,
                     Content = userPrompt,
                     ToolCallId = null,
                     ToolCalls = null
@@ -131,7 +131,7 @@ internal static class Program
             _cts = new CancellationTokenSource();
             try
             {
-                response = await Chat.Singleton.SendAsync(
+                response = await Inference.Singleton.SendAsync(
                     msgs, _cts.Token);
             }
             catch(OperationCanceledException)

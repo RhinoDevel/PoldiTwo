@@ -17,30 +17,12 @@
 
 // Marcel Timm, RhinoDevel, 2026dec29
 
-using System.Collections.Generic;
-
-namespace PoldiTwo.Chat
+namespace PoldiTwo.Inference
 {
-    internal class Msg
+    internal class ToolCall
     {
-        internal required MsgType Type { get; set; }
-
-        /// <remarks>
-        /// May be null, if <see cref="Type"/> is
-        /// <see cref="MsgType.Assistant"/> and it is a tool call assistant msg.
-        /// </remarks>
-        internal string? Content { get; set; } = null;
-
-        /// <remarks>
-        /// Must be set to null, if <see cref="Type"/> is not
-        /// <see cref="MsgType.Tool"/>.
-        /// </remarks>
-        internal string? ToolCallId { get; set; } = null;
-
-        /// <remarks>
-        /// Must be set to null, if <see cref="Type"/> is not
-        /// <see cref="MsgType.Assistant"/>.
-        /// </remarks>
-        internal List<ToolCall>? ToolCalls { get; set; } = null;
+        internal required string Id { get; set; }
+        internal required string Name { get; set; }
+        internal required string Args { get; set; }
     }
 }

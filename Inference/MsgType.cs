@@ -1,4 +1,4 @@
-
+﻿
 //    P.O.L.D.I. 2 - Private Offline Local Digital Intelligence Two
 //    Copyright (C) 2026  Marcel Timm, RhinoDevel
 //
@@ -15,13 +15,15 @@
 //    You should have received a copy of the GNU General Public License
 //    along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Marcel Timm, RhinoDevel, 2026dec22
+// Marcel Timm, RhinoDevel, 2025nov17
 
-namespace PoldiTwo.Chat;
-
-internal enum ApiType
+namespace PoldiTwo.Inference
 {
-    Invalid = 0,
-    OpenAiCompletions = 1
-    // Add more, when available.
+    internal enum MsgType
+    {
+        System = 0,
+        User = 1,
+        Assistant = 2,
+        Tool = 3
+    }
 }

@@ -19,7 +19,7 @@
 
 using System;
 
-namespace PoldiTwo.Chat.Api;
+namespace PoldiTwo.Inference.Api;
 
 internal class Params
 {

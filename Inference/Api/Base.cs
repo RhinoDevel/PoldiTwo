@@ -22,7 +22,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace PoldiTwo.Chat.Api;
+namespace PoldiTwo.Inference.Api;
 
 internal abstract class Base
 {
