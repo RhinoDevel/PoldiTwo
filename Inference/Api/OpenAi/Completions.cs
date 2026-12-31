@@ -132,6 +132,78 @@ internal class Completions : Base
         return retVal;
     }
 
+    /// <summary>
+    /// Detect, if the reason for the exception is that the data does not fit in
+    /// the context / K/V cache.
+    /// It works this way with:
+    ///
+    /// - Basalt 0.12.0.
+    /// - Llama.app 0.16.0 with llama.cpp b12970.
+    /// </summary>
+    private static bool IsCtxFull(ClientResultException e)
+    {
+        PipelineResponse? rawResponse;
+        string body;
+        JsonDocument json;
+        string message;
+
+        if(e.Status != 400)
+        {
+            return false;
+        }
+        rawResponse = e.GetRawResponse();
+        if(rawResponse is null)
+        {
+            return false;
+        }
+        body = rawResponse.Content.ToString();
+
+        try
+        {
+            json = JsonDocument.Parse(body);
+        }
+        catch(Exception)
+        {
+            return false;
+        }
+
+        using(json)
+        {
+            if(json.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+            if(!json.RootElement.TryGetProperty("error", out var error))
+            {
+                return false;
+            }
+            if(error.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+            if(!error.TryGetProperty("message", out var messageEle))
+            {
+                return false;
+            }
+            if(messageEle.ValueKind != JsonValueKind.String)
+            {
+                return false;
+            }
+            message = messageEle.GetString()!;
+        }
+
+        if(!message.Contains("exceed", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        if(!message.Contains("context", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     internal Completions(Params p) : base(p)
     {
         _client = new(
@@ -244,80 +316,8 @@ internal class Completions : Base
                     // Not adding reasoning/thinking to chat history.
                 }
             }
-            catch (ClientResultException e)
+            catch (ClientResultException e) when (IsCtxFull(e))
             {
-                // Detect, if the reason for the exception is that the data does
-                // not fit in the context / K/V cache.
-                //
-                // It works this way with:
-                //
-                // - Basalt 0.12.0.
-                // - Llama.app 0.16.0 with llama.cpp b12970.
-
-                PipelineResponse? rawResponse;
-                string body;
-                JsonDocument? json;
-                string message;
-
-                if(e.Status != 400)
-                {
-                    throw;
-                }
-                rawResponse = e.GetRawResponse();
-                if(rawResponse is null)
-                {
-                    throw;
-                }
-                body = rawResponse.Content.ToString();
-
-                json = null;
-                try
-                {
-                    json = JsonDocument.Parse(body);
-                }
-                catch(Exception)
-                {
-                    // Do nothing.
-                }
-                if(json is null)
-                {
-                    throw;
-                }
-
-                using(json)
-                {
-                    if(json.RootElement.ValueKind != JsonValueKind.Object)
-                    {
-                        throw;
-                    }
-                    if(!json.RootElement.TryGetProperty("error", out var error))
-                    {
-                        throw;
-                    }
-                    if(error.ValueKind != JsonValueKind.Object)
-                    {
-                        throw;
-                    }
-                    if(!error.TryGetProperty("message", out var messageEle))
-                    {
-                        throw;
-                    }
-                    if(messageEle.ValueKind != JsonValueKind.String)
-                    {
-                        throw;
-                    }
-                    message = messageEle.GetString()!;
-                }
-
-                if(!message.Contains("exceed", StringComparison.OrdinalIgnoreCase))
-                {
-                    throw;
-                }
-                if(!message.Contains("context", StringComparison.OrdinalIgnoreCase))
-                {
-                    throw;
-                }
-
                 // TODO: Do something with it (1/2)!
                 Log.Line("The context seems to be too small for the request.");
                 throw;
