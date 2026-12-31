@@ -19,10 +19,12 @@
 
 using System;
 using System.ClientModel;
+using System.ClientModel.Primitives;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using OpenAI.Chat;
@@ -145,6 +147,10 @@ internal class Completions : Base
             //Tools // See below.
             //, IncludeLogProbabilities
             //, ReasoningEffortLevel
+
+            // Do NOT use MaxOutputTokenCount here, otherwise
+            // ChatFinishReason.Length could mean either context full or max.
+            // output token count reached.
         };
         foreach (ChatTool tool in CreateChatTools())
         {
@@ -172,68 +178,149 @@ internal class Completions : Base
 
             bool exitLoop;
             
-            await foreach ( // Get all data for current msg. history.
-                var complUpd
-                        // Throws exceptions (e.g., if no connection).
-                        in _client.CompleteChatStreamingAsync(
-                            complMsgs, _options, ct))
+            try
             {
-                if(complUpd.FinishReason is not null)
+                await foreach ( // Get all data for current msg. history.
+                    var complUpd
+                            // Throws exceptions (e.g., if no connection).
+                            in _client.CompleteChatStreamingAsync(
+                                complMsgs, _options, ct))
                 {
-                    finishReason = complUpd.FinishReason;
-                }
-
-                if(complUpd.Usage is not null)
-                {
-                    totalTokenCount = complUpd.Usage.TotalTokenCount;
-
-                    if(complUpd.Usage.OutputTokenDetails != null)
+                    if(complUpd.FinishReason is not null)
                     {
-                        lastReasoningTokenCount =
-                            complUpd.Usage.OutputTokenDetails.ReasoningTokenCount;
+                        finishReason = complUpd.FinishReason;
                     }
-                }
 
-                foreach (var complUpdPart in complUpd.ContentUpdate)
-                {
-                    if(_p.OnCompletionUpdate != null)
+                    if(complUpd.Usage is not null)
                     {
-                        _p.OnCompletionUpdate(complUpdPart.Text);
+                        totalTokenCount = complUpd.Usage.TotalTokenCount;
+
+                        if(complUpd.Usage.OutputTokenDetails != null)
+                        {
+                            lastReasoningTokenCount =
+                                complUpd.Usage.OutputTokenDetails.ReasoningTokenCount;
+                        }
                     }
-                    response.Append(complUpdPart.Text);
-                }
 
-                foreach (var toolUpd in complUpd.ToolCallUpdates)
-                {
-                    if (!toolCalls.TryGetValue(toolUpd.Index, out var call))
+                    foreach (var complUpdPart in complUpd.ContentUpdate)
                     {
-                        call = (string.Empty, string.Empty, new());
+                        if(_p.OnCompletionUpdate != null)
+                        {
+                            _p.OnCompletionUpdate(complUpdPart.Text);
+                        }
+                        response.Append(complUpdPart.Text);
+                    }
+
+                    foreach (var toolUpd in complUpd.ToolCallUpdates)
+                    {
+                        if (!toolCalls.TryGetValue(toolUpd.Index, out var call))
+                        {
+                            call = (string.Empty, string.Empty, new());
+                            toolCalls[toolUpd.Index] = call;
+                        }
+
+                        if (toolUpd.ToolCallId != null)
+                        {
+                            //Log.Line($"Received tool call ID: {toolUpd.ToolCallId}");
+                            call.Id = toolUpd.ToolCallId;
+                        }
+
+                        if (toolUpd.FunctionName != null)
+                        {
+                            //Log.Line($"Received function name: {toolUpd.FunctionName}");
+                            call.Name = toolUpd.FunctionName;
+                        }
+
+                        if (toolUpd.FunctionArgumentsUpdate != null)
+                        {
+                            //Log.Line($"Received function arguments.");
+                            call.Args.AddRange(
+                                toolUpd.FunctionArgumentsUpdate.ToArray());
+                        }
+
                         toolCalls[toolUpd.Index] = call;
                     }
 
-                    if (toolUpd.ToolCallId != null)
-                    {
-                        //Log.Line($"Received tool call ID: {toolUpd.ToolCallId}");
-                        call.Id = toolUpd.ToolCallId;
-                    }
+                    // Not adding reasoning/thinking to chat history.
+                }
+            }
+            catch (ClientResultException e)
+            {
+                // Detect, if the reason for the exception is that the data does
+                // not fit in the context / K/V cache.
+                //
+                // It works this way with:
+                //
+                // - Basalt 0.12.0.
+                // - Llama.app 0.16.0 with llama.cpp b12970.
 
-                    if (toolUpd.FunctionName != null)
-                    {
-                        //Log.Line($"Received function name: {toolUpd.FunctionName}");
-                        call.Name = toolUpd.FunctionName;
-                    }
+                PipelineResponse? rawResponse;
+                string body;
+                JsonDocument? json;
+                string message;
 
-                    if (toolUpd.FunctionArgumentsUpdate != null)
-                    {
-                        //Log.Line($"Received function arguments.");
-                        call.Args.AddRange(
-                            toolUpd.FunctionArgumentsUpdate.ToArray());
-                    }
+                if(e.Status != 400)
+                {
+                    throw;
+                }
+                rawResponse = e.GetRawResponse();
+                if(rawResponse is null)
+                {
+                    throw;
+                }
+                body = rawResponse.Content.ToString();
 
-                    toolCalls[toolUpd.Index] = call;
+                json = null;
+                try
+                {
+                    json = JsonDocument.Parse(body);
+                }
+                catch(Exception)
+                {
+                    // Do nothing.
+                }
+                if(json is null)
+                {
+                    throw;
                 }
 
-                // Not adding reasoning/thinking to chat history.
+                using(json)
+                {
+                    if(json.RootElement.ValueKind != JsonValueKind.Object)
+                    {
+                        throw;
+                    }
+                    if(!json.RootElement.TryGetProperty("error", out var error))
+                    {
+                        throw;
+                    }
+                    if(error.ValueKind != JsonValueKind.Object)
+                    {
+                        throw;
+                    }
+                    if(!error.TryGetProperty("message", out var messageEle))
+                    {
+                        throw;
+                    }
+                    if(messageEle.ValueKind != JsonValueKind.String)
+                    {
+                        throw;
+                    }
+                    message = messageEle.GetString()!;
+                }
+
+                if(!message.Contains("exceed", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw;
+                }
+                if(!message.Contains("context", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw;
+                }
+
+                // TODO: Do something with it (1/2)!
+                Log.Line("The context seems to be too small for the request.");
+                throw;
             }
 
             // Prevent processing a partial resonse, if user canceled.
@@ -371,6 +458,9 @@ internal class Completions : Base
 
                 case ChatFinishReason.Length:
                 {
+                    // TODO: Do something with it (2/2)!
+                    Log.Line("The context seems to be too small for the response.");
+
                     throw new NotImplementedException(
                         "Incomplete model output due to max. tokens parameter or token limit exceeded!");
                 }
