@@ -21,6 +21,12 @@ namespace PoldiTwo.Inference.Api;
 
 internal class Response
 {
+    /// <remarks>
+    /// If set to true, ignore all other fields/members and handle context
+    /// "overflow".
+    /// </remarks>
+    internal bool CtxFullFailure { get; set; }
+
     internal string AssistantMsg { get; set; } = string.Empty;
     internal int TotalTokenCount { get; set; }
 

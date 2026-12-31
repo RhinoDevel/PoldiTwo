@@ -59,6 +59,12 @@ internal static class Singleton
             return null;
         }
 
+        if(response.CtxFullFailure)
+        {
+            // TODO: Implement summarizing, etc.!
+            throw new Exception("The context seems to be too small for the request or the response!");
+        }
+
         _msgs.AddRange(msgBuf.Skip(_msgs.Count));
 
         return response;

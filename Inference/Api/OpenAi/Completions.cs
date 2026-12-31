@@ -318,9 +318,15 @@ internal class Completions : Base
             }
             catch (ClientResultException e) when (IsCtxFull(e))
             {
-                // TODO: Do something with it (1/2)!
                 Log.Line("The context seems to be too small for the request.");
-                throw;
+                return new Response
+                {
+                    CtxFullFailure = true,
+
+                    AssistantMsg = string.Empty,
+                    LastReasoningTokenCount = 0,
+                    TotalTokenCount = 0
+                };
             }
 
             // Prevent processing a partial resonse, if user canceled.
@@ -458,11 +464,15 @@ internal class Completions : Base
 
                 case ChatFinishReason.Length:
                 {
-                    // TODO: Do something with it (2/2)!
                     Log.Line("The context seems to be too small for the response.");
+                    return new Response
+                    {
+                        CtxFullFailure = true,
 
-                    throw new NotImplementedException(
-                        "Incomplete model output due to max. tokens parameter or token limit exceeded!");
+                        AssistantMsg = string.Empty,
+                        LastReasoningTokenCount = 0,
+                        TotalTokenCount = 0
+                    };
                 }
                 case ChatFinishReason.ContentFilter:
                 {
@@ -496,6 +506,7 @@ internal class Completions : Base
 
         return new Response
         {
+            CtxFullFailure = false,
             AssistantMsg = finalRespStr,
             TotalTokenCount = totalTokenCount,
             LastReasoningTokenCount = lastReasoningTokenCount
