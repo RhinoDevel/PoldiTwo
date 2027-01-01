@@ -36,7 +36,7 @@ internal static class Singleton
     /// response without modifying <see cref="_msgs"/>, adding new messages to
     /// <paramref name="msgs"/> instead.
     /// </summary>
-    private static async Task<Inference.Api.Response?> SendOnlyAsync(
+    private static async Task<Inference.Api.Response?> SendAsync(
         List<Inference.Msg> msgs, string userPrompt, CancellationToken ct)
     {
         Debug.Assert(
@@ -72,7 +72,7 @@ internal static class Singleton
         List<Inference.Msg> msgs = [ .._msgs ];
 
         // Try inference with the full current message "history" first.
-        var response = await SendOnlyAsync(msgs, userPrompt, ct);
+        var response = await SendAsync(msgs, userPrompt, ct);
 
         if(response == null)
         {
