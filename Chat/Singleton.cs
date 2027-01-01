@@ -28,7 +28,7 @@ namespace PoldiTwo.Chat;
 
 internal static class Singleton
 {
-    private static List<Inference.Msg> _msgs = new();
+    private static readonly List<Inference.Msg> _msgs = new();
 
     private static List<Inference.Msg> GetCompressed()
     {
@@ -52,11 +52,11 @@ internal static class Singleton
         List<Inference.Msg> msgs, string userPrompt, CancellationToken ct)
     {
         Debug.Assert(
-            msgs.Count == 0
-            || (msgs.Last().Type == Inference.MsgType.Assistant
-                && !string.IsNullOrWhiteSpace(msgs.Last().Content)
-                && msgs.Last().ToolCallId == null
-                && msgs.Last().ToolCalls == null));
+            (msgs.Count == 1 && msgs.First().Type == Inference.MsgType.System)
+                || (msgs.Last().Type == Inference.MsgType.Assistant
+                    && !string.IsNullOrWhiteSpace(msgs.Last().Content)
+                    && msgs.Last().ToolCallId == null
+                    && msgs.Last().ToolCalls == null));
 
         if(userPrompt.Trim().Length == 0)
         {
@@ -129,6 +129,16 @@ internal static class Singleton
         }
 
         _msgs.Clear();
+
+        _msgs.Add(
+            new Inference.Msg
+            {
+                Type = Inference.MsgType.System,
+                Content = C.D<string>("chat:sysPrompt"),
+                ToolCallId = null,
+                ToolCalls = null
+            });
+        Debug.Assert(!string.IsNullOrWhiteSpace(_msgs.Last().Content));
 
         if(!Inference.Singleton.ReInit(p.InferenceParams))
         {

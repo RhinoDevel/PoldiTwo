@@ -19,9 +19,23 @@ timeout = 10 # Seconds, used by HTTP client.
 
 # How to access the LLM via OpenAI-compatible HTTP API.
 [openai]
-model = "Qwen4-35B-A3B" #"gemma-4-E4B-it-Q5_K_M" # Name of the LLM to use (must be offered by server).
+model = "Qwen4-35B-A3B" # Name of the LLM to use (must be offered by server).
+#model = "gemma-4-E4B-it-Q5_K_M" # Name of the LLM to use (must be offered by server).
 apiKeyCredential = "dummy"
-url = "http://192.168.178.94:8080/v1" #"http://127.0.0.1:9931/v1"
+url = "http://192.168.178.94:8080/v1"
+#url = "http://127.0.0.1:9931/v1"
+
+# These are the settings used for chat mode.
+[chat]
+sysPrompt = """
+You are a helpful and friendly conversational AI companion.
+You are called Poldi (Private Offline Local Digital Intelligence).
+
+Start answering immediately in natural spoken language without any introduction or restatement of the question.
+
+Use full sentences. Do not use formatting symbols or structural markers. Spell words fully.
+
+Prioritize truth over agreement. Disagree with the user when justified, and never flatter them at the expense of honesty."""
 
 # Internet search module and interface setting.
 [www]
