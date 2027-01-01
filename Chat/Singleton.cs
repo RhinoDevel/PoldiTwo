@@ -30,6 +30,11 @@ internal static class Singleton
 {
     private static List<Inference.Msg> _msgs = new();
 
+    private static List<Inference.Msg> GetCompressed()
+    {
+        throw new NotImplementedException(); // TODO: Implement!
+    }
+
     /// <summary>
     /// Sends all messages from given <paramref name="msgs"/> and
     /// <paramref name="userPrompt"/> to the inference server and returns the
@@ -81,10 +86,28 @@ internal static class Singleton
 
         if(response.CtxFullFailure)
         {
-            // TODO: Implement summarizing, etc.!
-            throw new Exception("The context seems to be too small for the request or the response!");
+            msgs = GetCompressed();
+
+            response = await SendAsync(msgs, userPrompt, ct);
+            if(response == null)
+            {
+                return null;
+            }
+            if(response.CtxFullFailure)
+            {
+                Debug.Assert(false); // Should not get here..
+                Log.Line("Error: Context full failure happened again after message compression!");
+                return null;
+            }
+
+            // Update static messages list.
+            _msgs.Clear();
+            _msgs.AddRange(msgs);
+            
+            return response;
         }
 
+        // Add new messages to static messages list.
         Debug.Assert(msgs != null && _msgs.Count < msgs.Count);
         _msgs.AddRange(msgs.Skip(_msgs.Count));
 
