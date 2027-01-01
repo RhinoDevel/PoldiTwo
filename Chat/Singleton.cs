@@ -32,6 +32,13 @@ internal static class Singleton
 
     private static List<Inference.Msg> GetCompressed()
     {
+        // At least a system prompt, a user prompt and an assistant prompt
+        // message need to exist.
+        Debug.Assert(3 <= _msgs.Count);
+        Debug.Assert(_msgs.First().Type == Inference.MsgType.System);
+        Debug.Assert(_msgs[1].Type == Inference.MsgType.User);
+        Debug.Assert(_msgs[2].Type == Inference.MsgType.Assistant);
+
         throw new NotImplementedException(); // TODO: Implement!
     }
 
