@@ -24,5 +24,10 @@ namespace PoldiTwo.Chat;
 internal class ResponseAndMsgs
 {
     internal required Inference.Api.Response Response { get; set; }
+
+    /// <remarks>
+    /// Must be null, if <see cref="Response"/>'s
+    /// <see cref="Inference.Api.Response.CtxFullFailure"/> is set to true.
+    /// </remarks>
     internal List<Inference.Msg>? Msgs { get; set; } = null;
 }
