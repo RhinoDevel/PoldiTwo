@@ -31,23 +31,20 @@ internal static class Singleton
     private static List<Inference.Msg> _msgs = new();
 
     /// <summary>
-    /// Sends all messages from <see cref="_msg"/> and
+    /// Sends all messages from given <paramref name="msgs"/> and
     /// <paramref name="userPrompt"/> to the inference server and returns the
-    /// response and all messages, without modifying <see cref="_msgs"/>.
+    /// response without modifying <see cref="_msgs"/>, adding new messages to
+    /// <paramref name="msgs"/> instead.
     /// </summary>
-    private static async Task<ResponseAndMsgs?> SendOnlyAsync(
-        string userPrompt, CancellationToken ct)
+    private static async Task<Inference.Api.Response?> SendOnlyAsync(
+        List<Inference.Msg> msgs, string userPrompt, CancellationToken ct)
     {
         Debug.Assert(
-            _msgs.Count == 0
-            || (_msgs.Last().Type == Inference.MsgType.Assistant
-                && !string.IsNullOrWhiteSpace(_msgs.Last().Content)
-                && _msgs.Last().ToolCallId == null
-                && _msgs.Last().ToolCalls == null));
-
-        ResponseAndMsgs? responseAndMsgs;
-        List<Inference.Msg> msgs;
-        Inference.Api.Response? response;
+            msgs.Count == 0
+            || (msgs.Last().Type == Inference.MsgType.Assistant
+                && !string.IsNullOrWhiteSpace(msgs.Last().Content)
+                && msgs.Last().ToolCallId == null
+                && msgs.Last().ToolCalls == null));
 
         if(userPrompt.Trim().Length == 0)
         {
@@ -55,61 +52,43 @@ internal static class Singleton
             return null;
         }
 
-        msgs = [
-                .._msgs,
-                new Inference.Msg
-                {
-                    Type = Inference.MsgType.User,
-                    Content = userPrompt,
-                    ToolCallId = null,
-                    ToolCalls = null
-                }
-            ];
+        // Add user prompt message to (given) messages list.
+        msgs.Add(
+            new Inference.Msg
+            {
+                Type = Inference.MsgType.User,
+                Content = userPrompt,
+                ToolCallId = null,
+                ToolCalls = null
+            });
 
-        response = await Inference.Singleton.SendAsync(msgs, ct);
-        if(response == null)
-        {
-            return null;
-        }
-
-        responseAndMsgs = new ResponseAndMsgs
-        {
-            Response = response,
-            Msgs = null
-        };
-        if(response.CtxFullFailure)
-        {
-            return responseAndMsgs;
-        }
-        responseAndMsgs.Msgs = msgs;
-        return responseAndMsgs;
+        // Will probably add additional messages to (given) messages list.
+        return await Inference.Singleton.SendAsync(msgs, ct);
     }
 
     internal static async Task<Inference.Api.Response?> SendAsync(
         string userPrompt, CancellationToken ct)
     {
-        ResponseAndMsgs? responseAndMsgs;
+        List<Inference.Msg> msgs = [ .._msgs ];
 
-        responseAndMsgs = await SendOnlyAsync(userPrompt, ct);
-        if(responseAndMsgs == null)
+        // Try inference with the full current message "history" first.
+        var response = await SendOnlyAsync(msgs, userPrompt, ct);
+
+        if(response == null)
         {
             return null;
         }
 
-        if(responseAndMsgs.Response.CtxFullFailure)
+        if(response.CtxFullFailure)
         {
-            Debug.Assert(responseAndMsgs.Msgs == null);
-
             // TODO: Implement summarizing, etc.!
             throw new Exception("The context seems to be too small for the request or the response!");
         }
 
-        Debug.Assert(
-            responseAndMsgs.Msgs != null
-                && _msgs.Count < responseAndMsgs.Msgs.Count);
-        _msgs.AddRange(responseAndMsgs.Msgs.Skip(_msgs.Count));
+        Debug.Assert(msgs != null && _msgs.Count < msgs.Count);
+        _msgs.AddRange(msgs.Skip(_msgs.Count));
 
-        return responseAndMsgs.Response;
+        return response;
     }
 
     internal static bool ReInit(Params p)
