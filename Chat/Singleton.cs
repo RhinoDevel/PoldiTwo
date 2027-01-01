@@ -30,7 +30,12 @@ internal static class Singleton
 {
     private static List<Inference.Msg> _msgs = new();
 
-    internal static async Task<Inference.Api.Response?> SendAsync(
+    /// <summary>
+    /// Sends all messages from <see cref="_msg"/> and
+    /// <paramref name="userPrompt"/> to the inference server and returns the
+    /// response and all messages, without modifying <see cref="_msgs"/>.
+    /// </summary>
+    private static async Task<ResponseAndMsgs?> SendOnlyAsync(
         string userPrompt, CancellationToken ct)
     {
         Debug.Assert(
@@ -40,8 +45,9 @@ internal static class Singleton
                 && _msgs.Last().ToolCallId == null
                 && _msgs.Last().ToolCalls == null));
 
+        ResponseAndMsgs? responseAndMsgs;
+        List<Inference.Msg> msgs;
         Inference.Api.Response? response;
-        List<Inference.Msg> msgBuf;
 
         if(userPrompt.Trim().Length == 0)
         {
@@ -49,7 +55,7 @@ internal static class Singleton
             return null;
         }
 
-        msgBuf = [
+        msgs = [
                 .._msgs,
                 new Inference.Msg
                 {
@@ -60,21 +66,50 @@ internal static class Singleton
                 }
             ];
 
-        response = await Inference.Singleton.SendAsync(msgBuf, ct);
+        response = await Inference.Singleton.SendAsync(msgs, ct);
         if(response == null)
         {
             return null;
         }
 
+        responseAndMsgs = new ResponseAndMsgs
+        {
+            Response = response,
+            Msgs = null
+        };
         if(response.CtxFullFailure)
         {
+            return responseAndMsgs;
+        }
+        responseAndMsgs.Msgs = msgs;
+        return responseAndMsgs;
+    }
+
+    internal static async Task<Inference.Api.Response?> SendAsync(
+        string userPrompt, CancellationToken ct)
+    {
+        ResponseAndMsgs? responseAndMsgs;
+
+        responseAndMsgs = await SendOnlyAsync(userPrompt, ct);
+        if(responseAndMsgs == null)
+        {
+            return null;
+        }
+
+        if(responseAndMsgs.Response.CtxFullFailure)
+        {
+            Debug.Assert(responseAndMsgs.Msgs == null);
+
             // TODO: Implement summarizing, etc.!
             throw new Exception("The context seems to be too small for the request or the response!");
         }
 
-        _msgs.AddRange(msgBuf.Skip(_msgs.Count));
+        Debug.Assert(
+            responseAndMsgs.Msgs != null
+                && _msgs.Count < responseAndMsgs.Msgs.Count);
+        _msgs.AddRange(responseAndMsgs.Msgs.Skip(_msgs.Count));
 
-        return response;
+        return responseAndMsgs.Response;
     }
 
     internal static bool ReInit(Params p)
