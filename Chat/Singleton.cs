@@ -138,7 +138,7 @@ internal static class Singleton
                     {
                         // Maybe not always the case..?
                         Debug.Assert(msgs[i].Content == null);
-                        
+
                         expType = Inference.MsgType.Tool;
                         break;
                     }
@@ -169,6 +169,9 @@ internal static class Singleton
         return dialog;
     }
 
+    /// <remarks>
+    /// Returns an empty list on error.
+    /// </remarks>
     private static List<Inference.Msg> GetCompressed()
     {
         // At least a system prompt, a user prompt and an assistant prompt
@@ -177,6 +180,14 @@ internal static class Singleton
         Debug.Assert(_msgs.First().Type == Inference.MsgType.System);
         Debug.Assert(_msgs[1].Type == Inference.MsgType.User);
         Debug.Assert(_msgs[2].Type == Inference.MsgType.Assistant);
+
+        var dialog = GetDialog(_msgs);
+
+        if(dialog.Length == 0)
+        {
+            Debug.Assert(false); // Should not happen.
+            return [];
+        }
 
         throw new NotImplementedException(); // TODO: Implement!
     }
@@ -197,6 +208,10 @@ internal static class Singleton
         if(response.CtxFullFailure)
         {
             msgs = GetCompressed();
+            if(msgs.Count == 0)
+            {
+                return null;
+            }
 
             response = await SendAsync(msgs, userPrompt, ct);
             if(response == null)
