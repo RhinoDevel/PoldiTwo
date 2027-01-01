@@ -33,6 +33,13 @@ internal static class Singleton
     internal static async Task<Inference.Api.Response?> SendAsync(
         string userPrompt, CancellationToken ct)
     {
+        Debug.Assert(
+            _msgs.Count == 0
+            || (_msgs.Last().Type == Inference.MsgType.Assistant
+                && !string.IsNullOrWhiteSpace(_msgs.Last().Content)
+                && _msgs.Last().ToolCallId == null
+                && _msgs.Last().ToolCalls == null));
+
         Inference.Api.Response? response;
         List<Inference.Msg> msgBuf;
 
