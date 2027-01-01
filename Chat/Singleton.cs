@@ -28,19 +28,10 @@ namespace PoldiTwo.Chat;
 
 internal static class Singleton
 {
+    private const string _user = "User";
+    private const string _assistant = "Assistant";
+
     private static readonly List<Inference.Msg> _msgs = new();
-
-    private static List<Inference.Msg> GetCompressed()
-    {
-        // At least a system prompt, a user prompt and an assistant prompt
-        // message need to exist.
-        Debug.Assert(3 <= _msgs.Count);
-        Debug.Assert(_msgs.First().Type == Inference.MsgType.System);
-        Debug.Assert(_msgs[1].Type == Inference.MsgType.User);
-        Debug.Assert(_msgs[2].Type == Inference.MsgType.Assistant);
-
-        throw new NotImplementedException(); // TODO: Implement!
-    }
 
     /// <summary>
     /// Sends all messages from given <paramref name="msgs"/> and
@@ -76,6 +67,118 @@ internal static class Singleton
 
         // Will probably add additional messages to (given) messages list.
         return await Inference.Singleton.SendAsync(msgs, ct);
+    }
+
+    /// <summary>
+    /// Returns the dialog created as a string from the given
+    /// <paramref name="msgs"/>.
+    /// </summary>
+    /// <remarks>
+    /// Returns an empty string, if something unexpected was detected in
+    /// input data.
+    /// </remarks>
+    internal static string GetDialog(List<Inference.Msg> msgs)
+    {
+        var dialog = string.Empty;
+        Inference.MsgType expType;
+
+        if(msgs.Count == 0)
+        {
+            Debug.Assert(false); // Should not happen.
+            return string.Empty;
+        }
+        if(msgs.First().Type != Inference.MsgType.System)
+        {
+            Debug.Assert(false); // Should not happen.
+            return string.Empty;
+        }
+        if(msgs.Count < 3)
+        {
+            Debug.Assert(false); // Should not happen.
+            return string.Empty;
+        }
+
+        expType = Inference.MsgType.User;
+        for (int i = 1; i < msgs.Count; ++i)
+        {
+            if (expType != msgs[i].Type)
+            {
+                Debug.Assert(false); // Should not happen.
+                Log.Line($"Warning: Unexpected message type at index {i}. Doing nothing.");
+                return string.Empty;
+            }
+
+            switch(expType/*msgs[i].Type*/)
+            {
+                case Inference.MsgType.User:
+                {
+                    if(string.IsNullOrWhiteSpace(msgs[i].Content))
+                    {
+                        Log.Line($"Warning: Empty or whitespace-only message at index {i} (user msg.). Doing nothing.");
+                        return string.Empty;
+                    }
+
+                    if(dialog.Length != 0)
+                    {
+                        dialog += Environment.NewLine;
+                        dialog += Environment.NewLine;
+                    }
+                    dialog += _user;
+                    dialog += ":" + Environment.NewLine;
+                    dialog += Environment.NewLine;
+                    dialog += msgs[i].Content;
+
+                    expType = Inference.MsgType.Assistant;
+                    break;
+                }
+                case Inference.MsgType.Assistant:
+                {
+                    if(i + 1 != msgs.Count
+                        && msgs[i + 1].Type == Inference.MsgType.Tool)
+                    {
+                        // Maybe not always the case..?
+                        Debug.Assert(msgs[i].Content == null);
+                        
+                        expType = Inference.MsgType.Tool;
+                        break;
+                    }
+
+                    dialog += Environment.NewLine;
+                    dialog += Environment.NewLine;
+                    dialog += _assistant;
+                    dialog += ":" + Environment.NewLine;
+                    dialog += Environment.NewLine;
+                    dialog += msgs[i].Content;
+
+                    expType = Inference.MsgType.User;
+                    break;
+                }
+                case Inference.MsgType.Tool:
+                {
+                    expType = Inference.MsgType.Assistant;
+                    break;
+                }
+
+                default:
+                {
+                    Debug.Assert(false); // Should not get here.
+                    throw new Exception("Unsupported expected msg. type!");
+                }
+            }
+        }
+        return dialog;
+    }
+
+    private static List<Inference.Msg> GetCompressed()
+    {
+        // At least a system prompt, a user prompt and an assistant prompt
+        // message need to exist.
+        Debug.Assert(3 <= _msgs.Count);
+        Debug.Assert(_msgs.First().Type == Inference.MsgType.System);
+        Debug.Assert(_msgs[1].Type == Inference.MsgType.User);
+        Debug.Assert(_msgs[2].Type == Inference.MsgType.Assistant);
+
+        throw new NotImplementedException(); // TODO: Implement!
     }
 
     internal static async Task<Inference.Api.Response?> SendAsync(
