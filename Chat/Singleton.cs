@@ -31,7 +31,33 @@ internal static class Singleton
     private const string _user = "User";
     private const string _assistant = "Assistant";
 
+    private static readonly string _chatSysPrompt;
+
+    private static readonly int _summarizeMaxWordCount;
+
+    private static readonly string _summarizeDialogOnlySysPrompt;
+
+    private static readonly string _summarizeChatSysPromptPostfixFormat;
+
+    /// <remarks>
+    /// Parameter 0 is the dialog, 1 is the maximum count of words for the
+    /// summary, parameter 2 is the current date.
+    /// </remarks>
+    private static readonly string _summarizeDialogOnlyFormat;
+
     private static readonly List<Inference.Msg> _msgs = new();
+
+    static Singleton()
+    {
+        _chatSysPrompt = C.D<string>("chat:sysPrompt");
+
+        _summarizeDialogOnlySysPrompt = C.D<string>(
+            "summarize:dialogOnlySysPrompt");
+        _summarizeMaxWordCount = C.D<int>("summarize:maxWordCount");
+        _summarizeDialogOnlyFormat = C.D<string>("summarize:dialogOnlyFormat");
+        _summarizeChatSysPromptPostfixFormat = C.D<string>(
+            "summarize:chatSysPromptPostfixFormat");
+    }
 
     /// <summary>
     /// Sends all messages from given <paramref name="msgs"/> and
@@ -74,97 +100,42 @@ internal static class Singleton
     /// <paramref name="msgs"/>.
     /// </summary>
     /// <remarks>
-    /// Returns an empty string, if something unexpected was detected in
-    /// input data.
+    /// Returns an empty string on error.
     /// </remarks>
     internal static string GetDialog(List<Inference.Msg> msgs)
     {
         var dialog = string.Empty;
-        Inference.MsgType expType;
 
-        if(msgs.Count == 0)
+        for (int i = 0; i < msgs.Count; ++i)
         {
-            Debug.Assert(false); // Should not happen.
-            return string.Empty;
-        }
-        if(msgs.First().Type != Inference.MsgType.System)
-        {
-            Debug.Assert(false); // Should not happen.
-            return string.Empty;
-        }
-        if(msgs.Count < 3)
-        {
-            Debug.Assert(false); // Should not happen.
-            return string.Empty;
-        }
+            var expType = i % 2 == 0
+                    ? Inference.MsgType.User
+                    : Inference.MsgType.Assistant;
 
-        expType = Inference.MsgType.User;
-        for (int i = 1; i < msgs.Count; ++i)
-        {
             if (expType != msgs[i].Type)
             {
-                Debug.Assert(false); // Should not happen.
-                Log.Line($"Warning: Unexpected message type at index {i}. Doing nothing.");
+                Log.Line($"Error: Unexpected message type at index {i}!");
+                return string.Empty;
+            }
+            if (string.IsNullOrWhiteSpace(msgs[i].Content))
+            {
+                Log.Line($"Error: Empty or whitespace-only message at index {i}!");
                 return string.Empty;
             }
 
-            switch(expType/*msgs[i].Type*/)
+            if (i != 0)
             {
-                case Inference.MsgType.User:
-                {
-                    if(string.IsNullOrWhiteSpace(msgs[i].Content))
-                    {
-                        Log.Line($"Warning: Empty or whitespace-only message at index {i} (user msg.). Doing nothing.");
-                        return string.Empty;
-                    }
-
-                    if(dialog.Length != 0)
-                    {
-                        dialog += Environment.NewLine;
-                        dialog += Environment.NewLine;
-                    }
-                    dialog += _user;
-                    dialog += ":" + Environment.NewLine;
-                    dialog += Environment.NewLine;
-                    dialog += msgs[i].Content;
-
-                    expType = Inference.MsgType.Assistant;
-                    break;
-                }
-                case Inference.MsgType.Assistant:
-                {
-                    if(i + 1 != msgs.Count
-                        && msgs[i + 1].Type == Inference.MsgType.Tool)
-                    {
-                        // Maybe not always the case..?
-                        Debug.Assert(msgs[i].Content == null);
-
-                        expType = Inference.MsgType.Tool;
-                        break;
-                    }
-
-                    dialog += Environment.NewLine;
-                    dialog += Environment.NewLine;
-                    dialog += _assistant;
-                    dialog += ":" + Environment.NewLine;
-                    dialog += Environment.NewLine;
-                    dialog += msgs[i].Content;
-
-                    expType = Inference.MsgType.User;
-                    break;
-                }
-                case Inference.MsgType.Tool:
-                {
-                    expType = Inference.MsgType.Assistant;
-                    break;
-                }
-
-                default:
-                {
-                    Debug.Assert(false); // Should not get here.
-                    throw new Exception("Unsupported expected msg. type!");
-                }
+                dialog += Environment.NewLine;
+                dialog += Environment.NewLine;
             }
+
+            dialog += msgs[i].Type == Inference.MsgType.User
+                ? _user
+                : _assistant;
+
+            dialog += ":" + Environment.NewLine;
+            dialog += Environment.NewLine;
+            dialog += msgs[i].Content;
         }
         return dialog;
     }
@@ -172,7 +143,8 @@ internal static class Singleton
     /// <remarks>
     /// Returns an empty list on error.
     /// </remarks>
-    private static List<Inference.Msg> GetCompressed()
+    private static async Task<List<Inference.Msg>> GetCompressed(
+        CancellationToken ct)
     {
         // At least a system prompt, a user prompt and an assistant prompt
         // message need to exist.
@@ -181,15 +153,110 @@ internal static class Singleton
         Debug.Assert(_msgs[1].Type == Inference.MsgType.User);
         Debug.Assert(_msgs[2].Type == Inference.MsgType.Assistant);
 
-        var dialog = GetDialog(_msgs);
+        List<Inference.Msg> dialogMsgs;
+        string dialog;
+        List<Inference.Msg> msgs;
+        Inference.Api.Response? response;
+        string summary;
+        int keepFirstIndex;
+        List<Inference.Msg> keepMsgs;
 
+        // Skip system, "tool call" assistant and tool messages.
+        var userAndAssistantMsgs = _msgs
+                .Where(
+                    msg =>
+                        msg.Type == Inference.MsgType.User
+                        || (msg.Type == Inference.MsgType.Assistant
+                                && msg.Content is not null))
+                .ToList();
+
+        Debug.Assert(
+            userAndAssistantMsgs.TrueForAll(
+                msg => !string.IsNullOrWhiteSpace(msg.Content)
+                    && msg.ToolCallId is null
+                    && msg.ToolCalls is null)); // <- Not 100% sure about this..
+
+        int halfUserAndAssistantMsgsCount =
+            userAndAssistantMsgs.Count / 2; // Truncates
+
+        if(halfUserAndAssistantMsgsCount == 0)
+        {
+            Debug.Assert(false); // Should not happen.
+            return [];
+        }
+
+        dialogMsgs = userAndAssistantMsgs
+            .Take(halfUserAndAssistantMsgsCount)
+            .ToList();
+
+        dialog = GetDialog(dialogMsgs);
         if(dialog.Length == 0)
         {
             Debug.Assert(false); // Should not happen.
             return [];
         }
 
-        throw new NotImplementedException(); // TODO: Implement!
+        // TODO: Add support for already existing summary!
+
+        msgs = [
+            new Inference.Msg
+            {
+                Type = Inference.MsgType.System,
+                Content = _summarizeDialogOnlySysPrompt,
+                ToolCallId = null,
+                ToolCalls = null
+            }
+        ];
+
+        // TODO: Stop sending output via callback!
+        response = await SendAsync(
+            msgs,
+            string.Format(
+                _summarizeDialogOnlyFormat,
+                dialog,
+                _summarizeMaxWordCount,
+
+                // TODO: Use correct date!
+                //dialogMsgs[0].UtcCreatedAt.ToLocalTime().Date
+                Temporal.GetDate(DateTime.Now.Date)),
+            ct);
+        if(response == null || response.CtxFullFailure)
+        {
+            return [];
+        }
+
+        summary = response.AssistantMsg;
+        if(summary.Trim().Length == 0)
+        {
+            Debug.Assert(false); // Should not happen.
+            return [];
+        }
+        Log.Line($"Summary length: {Str.GetWordCount(summary)} words. Req. were at most {_summarizeMaxWordCount} words.");
+
+        keepFirstIndex = _msgs.IndexOf(dialogMsgs.Last()) + 1;
+        if(keepFirstIndex == 0)
+        {
+            Debug.Assert(false); // Must not happen.
+            return [];
+        }
+        Debug.Assert(
+            _msgs[keepFirstIndex - 1].Type == Inference.MsgType.Assistant);
+        keepMsgs = _msgs.Skip(keepFirstIndex).ToList();
+        Debug.Assert(keepMsgs.First().Type == Inference.MsgType.User);
+        
+        return [
+            new Inference.Msg
+            {
+                Type = Inference.MsgType.System,
+                Content = _chatSysPrompt
+                    + Environment.NewLine
+                    + string.Format(
+                        _summarizeChatSysPromptPostfixFormat, summary),
+                ToolCallId = null,
+                ToolCalls = null
+            },
+            ..keepMsgs
+        ];
     }
 
     internal static async Task<Inference.Api.Response?> SendAsync(
@@ -205,9 +272,16 @@ internal static class Singleton
             return null;
         }
 
-        if(response.CtxFullFailure)
+        if(response.CtxFullFailure
+
+        // TODO: Debugging!
+        //
+#if DEBUG
+            || 16 < msgs.Count 
+#endif //DEBUG
+            )
         {
-            msgs = GetCompressed();
+            msgs = await GetCompressed(ct);
             if(msgs.Count == 0)
             {
                 return null;
@@ -252,7 +326,7 @@ internal static class Singleton
             new Inference.Msg
             {
                 Type = Inference.MsgType.System,
-                Content = C.D<string>("chat:sysPrompt"),
+                Content = _chatSysPrompt,
                 ToolCallId = null,
                 ToolCalls = null
             });

@@ -19,11 +19,11 @@ timeout = 10 # Seconds, used by HTTP client.
 
 # How to access the LLM via OpenAI-compatible HTTP API.
 [openai]
-model = "Qwen4-35B-A3B" # Name of the LLM to use (must be offered by server).
-#model = "gemma-4-E4B-it-Q5_K_M" # Name of the LLM to use (must be offered by server).
+#model = "Qwen4-35B-A3B" # Name of the LLM to use (must be offered by server).
+model = "gemma-4-E4B-it-Q5_K_M" # Name of the LLM to use (must be offered by server).
 apiKeyCredential = "dummy"
-url = "http://192.168.178.94:8080/v1"
-#url = "http://127.0.0.1:9931/v1"
+#url = "http://192.168.178.94:8080/v1"
+url = "http://127.0.0.1:9931/v1"
 
 # These are the settings used for chat mode.
 [chat]
@@ -36,6 +36,40 @@ Start answering immediately in natural spoken language without any introduction 
 Use full sentences. Do not use formatting symbols or structural markers. Spell words fully.
 
 Prioritize truth over agreement. Disagree with the user when justified, and never flatter them at the expense of honesty."""
+
+# Settings for summarization of a dialog (part).
+[summarize]
+maxWordCount = 600 # Maximum count of words per summary.
+dialogOnlySysPrompt = """
+You will be given the protocol of a dialog between a user and an AI assistant.
+A task related to that dialog will also be given, execute it exactly as requested."""
+# To summarize a dialog, only (no previous summary exists.) Parameter 0 is the
+# dialog, parameter 1 the maximum count of words, parameter 2 is the current
+# date.
+dialogOnlyFormat = """
+*** Dialog: ***
+
+{0}
+
+*** Task: ***
+
+Write a summary of the dialog, in English.
+            
+Rules:
+            
+- Include as many information given by the dialog as possible.
+- Do not use more than {1} words.
+- Replace relative temporal expressions (no "tomorrow", "yesterday", "last week", etc.) with explicit dates or date ranges instead (use the ISO-8601 format), by assuming the reference date ("today") is {2}.
+- Use full sentences. Do not use formatting symbols or structural markers.
+- Answer with the summary, only.
+"""
+# To be appended to [chat]sysPrompt (see above), if a summary of a previous
+# dialog exists. Parameter 0 is the summary.
+chatSysPromptPostfixFormat = """
+Summary of the preceding dialog:
+
+{0}
+"""
 
 # Internet search module and interface setting.
 [www]
